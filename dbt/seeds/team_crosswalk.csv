@@ -1,0 +1,37 @@
+team_key,team_name,team_code,country_code,espn_team_id,openfootball_name,wiki_team_name
+ac-milan,AC Milan,MIL,ITA,103,AC Milan,Milan
+arsenal,Arsenal,ARS,ENG,359,Arsenal FC,Arsenal
+as-monaco,Monaco,MON,MCO,174,AS Monaco FC,Monaco
+aston-villa,Aston Villa,AVL,ENG,362,Aston Villa FC,Aston Villa
+atalanta,Atalanta,ATA,ITA,105,Atalanta BC,Atalanta
+atletico-madrid,Atlético Madrid,ATM,ESP,1068,Club Atlético de Madrid,Atlético Madrid
+barcelona,Barcelona,BAR,ESP,83,FC Barcelona,Barcelona
+bayer-leverkusen,Bayer Leverkusen,B04,GER,131,Bayer 04 Leverkusen,Bayer Leverkusen
+bayern-munich,Bayern Munich,FCB,GER,132,FC Bayern München,Bayern Munich
+benfica,Benfica,SLB,POR,1929,Sport Lisboa e Benfica,Benfica
+bologna,Bologna,BOL,ITA,107,Bologna FC 1909,Bologna
+borussia-dortmund,Borussia Dortmund,BVB,GER,124,Borussia Dortmund,Borussia Dortmund
+brest,Brest,SB29,FRA,6997,Stade Brestois 29,Brest
+celtic,Celtic,CEL,SCO,256,Celtic FC,Celtic
+club-brugge,Club Brugge,BRU,BEL,570,Club Brugge KV,Club Brugge
+dinamo-zagreb,Dinamo Zagreb,DZG,CRO,597,GNK Dinamo Zagreb,Dinamo Zagreb
+feyenoord,Feyenoord,FEY,NED,142,Feyenoord Rotterdam,Feyenoord
+girona,Girona,GIR,ESP,9812,Girona FC,Girona
+inter-milan,Inter,INT,ITA,110,FC Internazionale Milano,Inter Milan
+juventus,Juventus,JUV,ITA,111,Juventus FC,Juventus
+lille,Lille,LIL,FRA,166,Lille OSC,Lille
+liverpool,Liverpool,LIV,ENG,364,Liverpool FC,Liverpool
+manchester-city,Manchester City,MCI,ENG,382,Manchester City FC,Manchester City
+psv-eindhoven,PSV Eindhoven,PSV,NED,148,PSV,PSV Eindhoven
+paris-saint-germain,Paris Saint-Germain,PSG,FRA,160,Paris Saint-Germain FC,Paris Saint-Germain
+rb-leipzig,RB Leipzig,RBL,GER,11420,RB Leipzig,RB Leipzig
+red-bull-salzburg,Red Bull Salzburg,RBS,AUT,2790,FC Red Bull Salzburg,Red Bull Salzburg
+real-madrid,Real Madrid,RMA,ESP,86,Real Madrid CF,Real Madrid
+red-star-belgrade,Red Star Belgrade,CZV,SRB,2290,FK Crvena Zvezda,Red Star Belgrade
+sturm-graz,Sturm Graz,STU,AUT,3746,SK Sturm Graz,Sturm Graz
+shakhtar-donetsk,Shakhtar Donetsk,SHK,UKR,493,FK Shakhtar Donetsk,Shakhtar Donetsk
+slovan-bratislava,Slovan Bratislava,SLO,SVK,521,ŠK Slovan Bratislava,Slovan Bratislava
+sparta-prague,Sparta Prague,SPA,CZE,433,AC Sparta Praha,Sparta Prague
+sporting-cp,Sporting CP,SCP,POR,2250,Sporting Clube de Portugal,Sporting CP
+vfb-stuttgart,VfB Stuttgart,VFB,GER,134,VfB Stuttgart,VfB Stuttgart
+young-boys,Young Boys,YB,SUI,2722,BSC Young Boys,Young Boys

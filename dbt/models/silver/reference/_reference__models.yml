@@ -1,0 +1,31 @@
+version: 2
+
+models:
+  - name: slv_openfootball__matches
+    description: openfootball's CC0 record of every 2024/25 match. Used to cross-check ESPN.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [match_date, home_team_name, away_team_name]
+    columns:
+      - name: final_home
+        data_tests: [not_null]
+      - name: final_away
+        data_tests: [not_null]
+
+  - name: slv_uefa__club_coefficients
+    description: 2024 UEFA club coefficients of the 36 league-phase clubs (Wikipedia, CC BY-SA 4.0).
+    columns:
+      - name: team_name
+        data_tests: [unique, not_null]
+      - name: pot
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4]
+                quote: false
+      - name: coefficient
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 200}

@@ -12,6 +12,11 @@ analysis-paths: ["analyses"]
 target-path: target
 clean-targets: [target, dbt_packages]
 
+vars:
+  # Where bronze files live: local disk for DuckDB, a Unity Catalog volume for Databricks.
+  bronze_root: "{{ env_var('UCL_BRONZE_ROOT', '../data/bronze') }}"
+  bronze_volume_root: "/Volumes/{{ env_var('DATABRICKS_CATALOG', 'workspace') }}/ucl_bronze/landing"
+
 # Medallion layers. Schemas resolve to ucl_bronze / ucl_silver / ucl_gold
 # on both targets (see macros/generate_schema_name.sql).
 models:
@@ -26,6 +31,7 @@ models:
       +schema: gold
       +materialized: table
 
+# Seeds are hand-curated reference data (e.g. the team crosswalk), so they live in silver.
 seeds:
   ucl_lakehouse:
-    +schema: bronze
+    +schema: silver

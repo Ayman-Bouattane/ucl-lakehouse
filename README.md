@@ -2,7 +2,7 @@
 
 An end-to-end data platform for the 2024/25 UEFA Champions League, the first season of the 36-team league phase, won by Paris Saint-Germain (5-0 against Inter in Munich).
 
-Raw data from several sources lands in a **bronze** layer, is cleaned and matched across sources in **silver**, and is modelled into a **gold** star schema. Two models run on top: a **tournament simulator** and an **expected-goals (xG) model**. **Apache Superset** dashboards read the results.
+Raw data from several sources lands in a **bronze** layer, is cleaned and matched across sources in **silver**, and is modelled into a **gold** star schema. Two models run on top: a **tournament simulator** and an **expected-goals (xG) model** trained on StatsBomb open data, tested on Wyscout, and applied to every 2024/25 UCL shot parsed from ESPN's match commentary. **Apache Superset** dashboards read the results.
 
 > 🚧 Work in progress. See [JOURNAL.md](JOURNAL.md) for the day-by-day log and decisions.
 
@@ -71,6 +71,17 @@ Writes are atomic (temp file + rename), and a partition only counts once its `_S
 | UEFA coefficients | `wikitext` (pinned Wikipedia revision), `clubs` |
 | StatsBomb | `competitions`, `matches`, `shots` (shot events only) |
 | Wyscout | `competitions`, `teams`, `matches`, `tags`, `event_names`, `shots` |
+
+## Silver layer
+
+dbt models under `dbt/models/silver/`, built and tested on every run (107 data tests):
+
+- **espn/**: matches, teams, lineups, player and team match stats, and **shots parsed from match commentary** (coordinates, body part, situation, assist type).
+- **reference/**: openfootball results and UEFA coefficients.
+- **conformed/**: `slv_teams` and `slv_matches`, keyed by our own `team_key` through a hand-checked crosswalk seed, with ESPN reconciled against openfootball.
+- **xg_training/**: StatsBomb and Wyscout shots.
+
+All three shot sources share one 105 × 68 m pitch frame, checked by a test anchored on the penalty spot. Engine-specific SQL is isolated in `dbt/macros/cross_db.sql`, so the same models build on DuckDB and Databricks.
 
 ## Repository layout
 

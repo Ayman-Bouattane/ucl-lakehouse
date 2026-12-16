@@ -1,0 +1,118 @@
+version: 2
+
+models:
+  - name: slv_espn__matches
+    description: One row per UCL 2024/25 match from ESPN's scoreboard. Scores include extra time, not shoot-outs.
+    columns:
+      - name: match_id
+        description: ESPN event id.
+        data_tests: [unique, not_null]
+      - name: kickoff_utc
+        data_tests: [not_null]
+      - name: stage_slug
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [league-phase, knockout-round-playoffs, round-of-16, quarterfinals, semifinals, final]
+      - name: home_team_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('slv_espn__teams'), field: espn_team_id}
+      - name: away_team_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('slv_espn__teams'), field: espn_team_id}
+      - name: home_score
+        data_tests: [not_null]
+      - name: away_score
+        data_tests: [not_null]
+      - name: decided_by
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [regular_time, extra_time, penalties]
+
+  - name: slv_espn__teams
+    description: One row per ESPN team in the 2024/25 main stage.
+    columns:
+      - name: espn_team_id
+        data_tests: [unique, not_null]
+      - name: team_name
+        data_tests: [unique, not_null]
+
+  - name: slv_espn__lineups
+    description: One row per player named in a match squad (starters and substitutes).
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [match_id, espn_athlete_id]
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "is_starter or subbed_in or not subbed_out"
+    columns:
+      - name: match_id
+        data_tests:
+          - relationships:
+              arguments: {to: ref('slv_espn__matches'), field: match_id}
+      - name: espn_athlete_id
+        data_tests: [not_null]
+
+  - name: slv_espn__player_match_stats
+    description: One row per player per match, ESPN counting stats.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [match_id, espn_athlete_id]
+
+  - name: slv_espn__team_match_stats
+    description: One row per team per match, ESPN box score.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [match_id, espn_team_id]
+    columns:
+      - name: possession_pct
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 100}
+
+  - name: slv_espn__shots
+    description: >
+      One row per shot, parsed from ESPN's match commentary (body part, situation and assist type
+      from the commentary template; coordinates converted to the shared 105 x 68 m frame).
+      Covers 188 of 189 matches: ESPN has no commentary for match 733149.
+    columns:
+      - name: shot_id
+        data_tests: [unique, not_null]
+      - name: match_id
+        data_tests:
+          - relationships:
+              arguments: {to: ref('slv_espn__matches'), field: match_id}
+      - name: espn_team_id
+        data_tests: [not_null]
+      - name: outcome
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [goal, saved, blocked, woodwork, off_target]
+      - name: body_part
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [right_foot, left_foot, head, other]
+      - name: situation
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [open_play, corner, fast_break, set_piece, penalty, direct_free_kick]
+      - name: x_m
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 105}
+      - name: y_m
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 68}

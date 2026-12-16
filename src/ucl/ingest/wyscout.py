@@ -3,7 +3,7 @@
 Datasets:
     wyscout/competitions, wyscout/teams, wyscout/matches   reference data
     wyscout/tags, wyscout/event_names                      ID → name mappings (CSV rows)
-    wyscout/shots                                          Shot events, one part per competition
+    wyscout/shots                                          shots incl. direct free kicks and penalties, one part per competition
 
 The archives are downloaded once into data/cache/wyscout/, checked against the MD5
 that figshare publishes, and read in memory (never extracted to disk).
@@ -37,7 +37,14 @@ ARTICLES = {  # figshare article id per file
     "tags2name.csv": 11743818,
     "eventid2name.csv": 11743836,
 }
+# Wyscout files direct free kicks and penalties under eventName "Free Kick",
+# so a shot is either eventName "Shot" or one of these two sub-events.
 SHOT_EVENT_NAME = "Shot"
+SET_PIECE_SHOT_SUBEVENTS = {"Free kick shot", "Penalty"}
+
+
+def is_shot(event: dict) -> bool:
+    return event.get("eventName") == SHOT_EVENT_NAME or event.get("subEventName") in SET_PIECE_SHOT_SUBEVENTS
 EXPECTED_COMPETITIONS = 7  # 5 leagues 2017/18 + World Cup 2018 + Euro 2016
 CACHE = CACHE_DIR / "wyscout"
 
@@ -99,7 +106,7 @@ def run(force: bool = False) -> dict:
     path, url = _download("events.zip")
     summary["shots"], competitions = 0, 0
     for member, events in _json_members(path):  # e.g. events_England
-        shots = [e for e in events if e.get("eventName") == SHOT_EVENT_NAME]
+        shots = [e for e in events if is_shot(e)]
         summary["shots"] += shot_part.write_records(member, shots, source_url=url)
         competitions += 1
         log.info("%s: %d events, %d shots", member, len(events), len(shots))

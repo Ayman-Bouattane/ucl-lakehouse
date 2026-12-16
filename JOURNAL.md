@@ -9,9 +9,9 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 
 | | |
 |---|---|
-| **Phase** | Day 2 done: all five sources landed in bronze through Airflow |
+| **Phase** | Day 3 done: silver layer built and tested (107 checks), dbt running in Airflow through Cosmos |
 | **Last updated** | 2026-12-16 |
-| **Next step** | Day 3: silver dbt models (typing, deduplication, team crosswalk across ESPN / openfootball / coefficients) + dbt tests |
+| **Next step** | Day 4: gold star schema (dims + facts incl. UCL shots), bronze sync to a Unity Catalog volume, first `dbt build` on Databricks |
 | **Waiting on you** | Register at statsbomb.com/resource-centre (their licence asks for it) |
 
 ---
@@ -39,6 +39,11 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 | 2026-12-16 | Bronze format | Gzipped JSONL per `source/dataset/ingest_date=`; each line is an envelope (`_source`, `_dataset`, `_source_url`, `_ingested_at`) around the untouched `payload`. Atomic writes + a `_SUCCESS.json` manifest; re-runs skip complete partitions (`force` param to override) | Silver can always be rebuilt from bronze; DuckDB `read_json` and Databricks `read_files` both read it; reading `payload` as JSON avoids giant inferred schemas |
 | 2026-12-16 | Ingestion contracts | Each ingester raises if the source breaks its contract (ESPN ≠ 189 matches or missing lineups, openfootball ≠ 189, coefficients ≠ 36 across 4 pots, Wyscout ≠ 7 competitions or MD5 mismatch) | Fail loudly at the door instead of loading bad data downstream |
 | 2026-12-16 | Text sources | openfootball (Football.TXT) and Wikipedia (wikitext) are parsed mechanically in Python at ingestion, with the raw file kept next to the parsed records; the Wikipedia revision ID is pinned | SQL can't parse these formats; keeping the raw file and revision makes the numbers reproducible |
+| 2026-12-16 | **UCL 2024/25 shots: ESPN commentary** | Parse every shot from ESPN's match commentary (already in bronze): coordinates + body part / situation / assist type from the fixed commentary template. The xG model is applied to UCL 2024/25 again, so this **comes back off the roadmap** | 4,758 shots with location in 188/189 matches (95.9% of ESPN box-score shots), from a source we already use with no scraping |
+| 2026-12-16 | Shared pitch frame | All shot sources converted to one 105 × 68 m frame, attacked goal at x = 105: StatsBomb ×105/120 and ×68/80, Wyscout ×1.05 and ×0.68, ESPN `105 − field_x·52.5` (ESPN's x is a share of *half* the pitch) | Lets one xG model train on StatsBomb and score Wyscout and ESPN shots. Enforced by a test anchored on the penalty spot (94 m) |
+| 2026-12-16 | Team crosswalk | Hand-checked seed `team_crosswalk.csv`: our `team_key` ↔ ESPN id ↔ openfootball name ↔ Wikipedia name, with our own unique `team_code` | Names differ across every source; ESPN even gives Benfica and Slovan Bratislava the same abbreviation (SLB) |
+| 2026-12-16 | Cross-database dbt | Engine-specific SQL lives only in `macros/cross_db.sql` (`bronze_files`, `json_str`, `json_unnest`, `iso_to_utc`, …) via `adapter.dispatch`; models use only portable SQL | The same models must build on DuckDB and Databricks |
+| 2026-12-16 | dbt in Airflow | Cosmos `DbtTaskGroup`, `dbt ls` rendering, one `dbt build` task per model grouped by folder, multi-parent tests detached into their own tasks, every dbt task in a 1-slot `duckdb_writer` pool; `dbt deps` runs in airflow-init and as the first task | Model-level retries and lineage in the Airflow UI; DuckDB has one writer per file |
 | 2026-12-16 | StatsBomb ingestion | Stream the ~12 GB of event files one match at a time, keep only shot events in bronze, never store or commit the full events | Licence §1.2.1 forbids redistributing the data; shots are all the xG model needs |
 
 ### Data sources
@@ -64,13 +69,13 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 - [x] **Day 1b:** Databricks connection check (`make dbt-prod-debug`) passes
 - [x] **Day 1c:** data checks (`python -m ucl.checks.source_checks`): ESPN returns all 189 matches; Sofascore shot map reachable without a challenge; StatsBomb licence read and shots counted; ClubElo ratings for all 36 clubs. Results in the day-1c log
 - [x] **Day 2:** bronze ingestion (ESPN, openfootball, StatsBomb shots, UEFA coefficients, Wyscout) as Airflow tasks
-- [ ] **Day 3:** silver models (typing, deduplication, team/player ID tables across sources) + dbt tests
+- [x] **Day 3:** silver models (typing, deduplication, team crosswalk, reconciliation, three shot sources in one pitch frame) + dbt tests, run from Airflow via Cosmos
 - [ ] **Day 4:** gold star schema (fct_match, fct_shot, fct_player_match, dims) + Databricks prod target
 - [ ] **Day 5:** tournament simulator (Dixon-Coles with a UEFA-coefficient prior + Monte Carlo of league phase and knockouts), scored as a match predictor (log loss / RPS vs a coefficient-only baseline)
-- [ ] **Day 6:** xG model (logistic baseline → calibrated gradient boosting, trained on StatsBomb, tested on Wyscout, tracked in MLflow)
+- [ ] **Day 6:** xG model (logistic baseline → calibrated gradient boosting, trained on StatsBomb, tested on Wyscout, tracked in MLflow), then applied to the 4,758 UCL 2024/25 shots from ESPN commentary
 - [ ] **Day 7:** Superset dashboards, GitHub Actions CI (`dbt build` on DuckDB), README with architecture diagram and screenshots, archive the old repo
 
-**Roadmap (after the week):** UCL 2024/25 shot-level xG if a legitimate shot source appears; gradient-boosted match outcome model with SHAP; player similarity and roles (UMAP + GMM/HDBSCAN); full event data if a legitimate source appears.
+**Roadmap (after the week):** gradient-boosted match outcome model with SHAP; player similarity and roles (UMAP + GMM/HDBSCAN); full event data if a legitimate source appears.
 
 ---
 
@@ -148,10 +153,40 @@ Re-runnable script: `src/ucl/checks/source_checks.py` (`docker compose run --rm 
   - ESPN flags 2 matches as decided in extra time without penalties, but openfootball has no `a.e.t.` marker on them (e.g. Inter 4-3 Barcelona, SF 2nd leg).
   - StatsBomb has more shots than estimated (101k vs ~95k) because the women's competitions average more shots per match. The xG training set should filter to men's competitions in silver.
 
+### 2026-12-16 · Day 3: silver layer
+
+- **Fix to day-2 ingestion:** Wyscout stores direct free kicks and penalties under eventName "Free Kick", so the shots-only filter had missed them. Re-ingested from the cached archives: 45,945 shots (43,078 open play + 2,209 free kicks + 658 penalties).
+- **dbt groundwork:** `dbt_utils` package; `macros/cross_db.sql` with DuckDB and Databricks versions of every engine-specific function; 12 bronze views (`brz_<source>__<dataset>`) that read the files directly and show only the latest `ingest_date` snapshot.
+- **Silver models (13 + 1 seed):**
+
+| Model | Rows | What it is |
+|---|---|---|
+| `slv_espn__matches` | 189 | stage, leg, scores, decided_by (regular / extra time / penalties), shoot-out score, venue, attendance |
+| `slv_espn__teams` | 36 | |
+| `slv_espn__lineups` | 8,223 | every squad member per match: starter, subbed in/out, position, formation place |
+| `slv_espn__player_match_stats` | 8,223 | 14 counting stats pivoted to columns |
+| `slv_espn__team_match_stats` | 378 | 23 box-score stats (possession, passes, tackles, …) |
+| `slv_espn__shots` | 4,758 | shots parsed from commentary (see decision above) |
+| `slv_openfootball__matches`, `slv_uefa__club_coefficients` | 189 / 36 | typed reference data |
+| `team_crosswalk` (seed) → `slv_teams` | 36 | conformed teams with every source's ID + coefficient + pot |
+| `slv_matches` | 189 | conformed matches with team keys, reconciled against openfootball |
+| `slv_statsbomb__shots` | 101,227 | xG training shots, with competition / gender context |
+| `slv_wyscout__shots` | 45,945 | xG transfer-test shots, Wyscout tags decoded |
+
+- **Findings while building:**
+  - **ESPN commentary has every shot with coordinates.** Final: 31 commentary shots vs 23 + 8 in the box score. Season: 4,758 shots in 188 matches; match 733149 (5 Mar 2025, Feyenoord vs Inter) has no commentary at all. 171 shots (3.6%) have no location recorded (0, 0) → null + `has_location` flag.
+  - ESPN's `fieldPositionX` is a share of **half** the pitch: penalties average 0.227 (≈ 11.9 m), and the "six yard box" / "outside the box" wording agrees.
+  - 6 StatsBomb shots taken directly from corners are logged just past the goal line → clamped to the pitch.
+  - Reconciliation: **189/189 ESPN matches found in openfootball, 189/189 scores agree**; the extra-time flag disagrees for 2 (PSV-Juventus, Inter-Barcelona), where openfootball omits the marker. That's a known source gap, so the test warns and only errors above 2.
+  - StatsBomb sanity: men's shots average xG 0.102 vs goal rate 0.109.
+- **Tests: 107 pass + 1 expected warning** (83 schema tests + 3 singular tests: UEFA totals 189 / 618 / 36, ESPN shot coverage ≥ 95%, all three sources' penalties within 2 m of the 94 m spot).
+- **Airflow + Cosmos:** the DAG now has 44 tasks: ingestion → `dbt_deps` → `dbt_silver` (25 build tasks grouped bronze / silver/espn / silver/reference / silver/xg_training / silver/conformed, plus 9 cross-model test tasks) → gold / ML / publish placeholders. Run `day3_silver_0544`: **44/44 success in 3 min 24 s** (ingestion skipped, bronze already complete).
+
 ---
 
 ## Open questions and risks
 
 - **StatsBomb registration:** the licence asks users to register (name + email) at statsbomb.com/resource-centre. Only you can do that.
 - **Coefficient prior is a 5-year measure:** it underrates newly strong clubs (e.g. Brest) and overrates fading ones. The simulator shrinks toward it rather than fixing it, and the evaluation will show how much it matters.
+- **ESPN commentary is unofficial and text-based:** a template change would break the parsing. The accepted-values tests on body part / situation / outcome and the coverage test would catch it.
 - **Databricks Free Edition limits:** serverless-only compute with usage quotas; check that dbt runs fit before relying on it daily.

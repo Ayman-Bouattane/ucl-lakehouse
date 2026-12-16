@@ -25,6 +25,7 @@ x-airflow-common: &airflow-common
     PYTHONPATH: /opt/airflow/src
     UCL_DATA_DIR: /opt/airflow/data
     DUCKDB_PATH: /opt/airflow/data/warehouse/ucl.duckdb
+    UCL_BRONZE_ROOT: /opt/airflow/data/bronze
     DBT_PROJECT_DIR: /opt/airflow/dbt
     DBT_PROFILES_DIR: /opt/airflow/dbt
     DBT_EXECUTABLE: /opt/dbt-venv/bin/dbt
@@ -70,6 +71,8 @@ services:
         mkdir -p /opt/airflow/{logs,dags,plugins,config}
         /entrypoint airflow version
         /entrypoint airflow config list >/dev/null
+        /entrypoint airflow pools set duckdb_writer 1 "Serialises dbt runs on the single-writer DuckDB file"
+        (cd /opt/airflow/dbt && /opt/dbt-venv/bin/dbt deps --quiet) && chown -R "${AIRFLOW_UID:-50000}:0" /opt/airflow/dbt/dbt_packages
         chown -R "${AIRFLOW_UID:-50000}:0" /opt/airflow/{logs,dags,plugins,config}
     environment:
       <<: *airflow-common-env

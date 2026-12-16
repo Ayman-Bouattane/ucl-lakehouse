@@ -1,0 +1,78 @@
+version: 2
+
+seeds:
+  - name: team_crosswalk
+    description: >
+      Hand-checked mapping of the 36 clubs across sources (ESPN id, openfootball name,
+      Wikipedia coefficient-table name) to our own team_key.
+    columns:
+      - name: team_key
+        data_tests: [unique, not_null]
+      - name: team_code
+        data_tests: [unique, not_null]
+      - name: espn_team_id
+        data_tests: [unique, not_null]
+      - name: openfootball_name
+        data_tests: [unique, not_null]
+      - name: wiki_team_name
+        data_tests: [unique, not_null]
+
+models:
+  - name: slv_teams
+    description: Conformed teams, one per club, with every source's ID and the 2024 UEFA coefficient.
+    columns:
+      - name: team_key
+        data_tests: [unique, not_null]
+      - name: espn_team_id
+        description: Every crosswalk row must resolve to an ESPN team.
+        data_tests:
+          - relationships:
+              arguments: {to: ref('slv_espn__teams'), field: espn_team_id}
+      - name: uefa_coefficient_2024
+        description: Every club must have found its coefficient row.
+        data_tests: [not_null]
+      - name: pot
+        data_tests: [not_null]
+
+  - name: slv_matches
+    description: Conformed matches (ESPN) with team keys, reconciled against openfootball.
+    columns:
+      - name: match_id
+        data_tests: [unique, not_null]
+      - name: home_team_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('slv_teams'), field: team_key}
+      - name: away_team_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('slv_teams'), field: team_key}
+      - name: is_in_openfootball
+        description: Every ESPN match must exist in openfootball.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [true]
+                quote: false
+      - name: score_matches_openfootball
+        description: Final scores (incl. extra time) must agree between the two sources.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [true]
+                quote: false
+      - name: extra_time_flag_matches_openfootball
+        description: >
+          Known source gap: openfootball omits the a.e.t. marker for PSV-Juventus (2025-02-19)
+          and Inter-Barcelona (2025-05-06). Warns if anything beyond those two disagrees.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [true]
+                quote: false
+              config:
+                severity: error
+                warn_if: ">0"
+                error_if: ">2"
