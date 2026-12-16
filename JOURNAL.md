@@ -9,9 +9,9 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 
 | | |
 |---|---|
-| **Phase** | Day 3 done: silver layer built and tested (107 checks), dbt running in Airflow through Cosmos |
+| **Phase** | Day 4 done: gold star schema + xG feature tables; the full pipeline runs on DuckDB **and** Databricks with identical results |
 | **Last updated** | 2026-12-16 |
-| **Next step** | Day 4: gold star schema (dims + facts incl. UCL shots), bronze sync to a Unity Catalog volume, first `dbt build` on Databricks |
+| **Next step** | Day 5: tournament simulator (Dixon-Coles + UEFA-coefficient prior + Monte Carlo), scored as a match predictor |
 | **Waiting on you** | Register at statsbomb.com/resource-centre (their licence asks for it) |
 
 ---
@@ -44,6 +44,10 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 | 2026-12-16 | Team crosswalk | Hand-checked seed `team_crosswalk.csv`: our `team_key` ↔ ESPN id ↔ openfootball name ↔ Wikipedia name, with our own unique `team_code` | Names differ across every source; ESPN even gives Benfica and Slovan Bratislava the same abbreviation (SLB) |
 | 2026-12-16 | Cross-database dbt | Engine-specific SQL lives only in `macros/cross_db.sql` (`bronze_files`, `json_str`, `json_unnest`, `iso_to_utc`, …) via `adapter.dispatch`; models use only portable SQL | The same models must build on DuckDB and Databricks |
 | 2026-12-16 | dbt in Airflow | Cosmos `DbtTaskGroup`, `dbt ls` rendering, one `dbt build` task per model grouped by folder, multi-parent tests detached into their own tasks, every dbt task in a 1-slot `duckdb_writer` pool; `dbt deps` runs in airflow-init and as the first task | Model-level retries and lineage in the Airflow UI; DuckDB has one writer per file |
+| 2026-12-16 | Gold model | Star schema (`dim_team`, `dim_player`, `dim_stage`, `fct_match`, `fct_team_match`, `fct_player_match`, `fct_shot`) + three `ml_xg__*` tables sharing one feature schema (distance, angle, header, situation, assisted) | Dashboards query facts/dims; the xG model trains, tests and scores on identical columns |
+| 2026-12-16 | Prod bronze | On Databricks, bronze models are **Delta tables** loaded with `read_files` from the UC volume (`/Volumes/workspace/ucl_bronze/landing`); on DuckDB they stay views | A real lakehouse bronze layer in prod, cheap views locally |
+| 2026-12-16 | Two DAGs, one factory | `build_medallion_dag(dag_id, target)` creates `ucl_medallion` (DuckDB, 1-slot pool, publish step) and `ucl_medallion_databricks` (adds `sync_bronze_to_databricks`, 4 tasks at a time) | Same code path for both targets; Free Edition has one small warehouse |
+| 2026-12-16 | Parity check | `ucl.checks.target_parity` runs the same aggregates on both engines (`make parity`) | Proves the cross-database macros give identical results |
 | 2026-12-16 | StatsBomb ingestion | Stream the ~12 GB of event files one match at a time, keep only shot events in bronze, never store or commit the full events | Licence §1.2.1 forbids redistributing the data; shots are all the xG model needs |
 
 ### Data sources
@@ -70,7 +74,7 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 - [x] **Day 1c:** data checks (`python -m ucl.checks.source_checks`): ESPN returns all 189 matches; Sofascore shot map reachable without a challenge; StatsBomb licence read and shots counted; ClubElo ratings for all 36 clubs. Results in the day-1c log
 - [x] **Day 2:** bronze ingestion (ESPN, openfootball, StatsBomb shots, UEFA coefficients, Wyscout) as Airflow tasks
 - [x] **Day 3:** silver models (typing, deduplication, team crosswalk, reconciliation, three shot sources in one pitch frame) + dbt tests, run from Airflow via Cosmos
-- [ ] **Day 4:** gold star schema (fct_match, fct_shot, fct_player_match, dims) + Databricks prod target
+- [x] **Day 4:** gold star schema (fct_match, fct_shot, fct_player_match, dims) + Databricks prod target
 - [ ] **Day 5:** tournament simulator (Dixon-Coles with a UEFA-coefficient prior + Monte Carlo of league phase and knockouts), scored as a match predictor (log loss / RPS vs a coefficient-only baseline)
 - [ ] **Day 6:** xG model (logistic baseline → calibrated gradient boosting, trained on StatsBomb, tested on Wyscout, tracked in MLflow), then applied to the 4,758 UCL 2024/25 shots from ESPN commentary
 - [ ] **Day 7:** Superset dashboards, GitHub Actions CI (`dbt build` on DuckDB), README with architecture diagram and screenshots, archive the old repo
@@ -181,6 +185,22 @@ Re-runnable script: `src/ucl/checks/source_checks.py` (`docker compose run --rm 
   - StatsBomb sanity: men's shots average xG 0.102 vs goal rate 0.109.
 - **Tests: 107 pass + 1 expected warning** (83 schema tests + 3 singular tests: UEFA totals 189 / 618 / 36, ESPN shot coverage ≥ 95%, all three sources' penalties within 2 m of the 94 m spot).
 - **Airflow + Cosmos:** the DAG now has 44 tasks: ingestion → `dbt_deps` → `dbt_silver` (25 build tasks grouped bronze / silver/espn / silver/reference / silver/xg_training / silver/conformed, plus 9 cross-model test tasks) → gold / ML / publish placeholders. Run `day3_silver_0544`: **44/44 success in 3 min 24 s** (ingestion skipped, bronze already complete).
+
+### 2026-12-16 · Day 4: gold layer and Databricks
+
+- **Gold models (10):** `dim_team` (36), `dim_player` (1,106), `dim_stage` (6), `fct_match` (189), `fct_team_match` (378), `fct_player_match` (8,223), `fct_shot` (4,758), `ml_xg__train_statsbomb` (66,578 men's shots), `ml_xg__test_wyscout` (45,869), `ml_xg__score_ucl` (4,571 UCL shots with location).
+- **Shot geometry macro** (`macros/shot_geometry.sql`): distance to goal centre and the angle the goal mouth subtends (atan2 form), in the shared 105 × 68 m frame.
+- **Shooter resolution:** every commentary shooter name matches a squad player, but Shakhtar has **two players called "Pedrinho"**. `fct_shot` keeps only on-pitch candidates and flags the rest as ambiguous; a test requires ≥ 99% resolved.
+- **Gold tests:** 73 pass on DuckDB, including a known-truth test: 144 league-phase matches, 618 goals, **Liverpool top on 21 points**.
+- **Databricks:**
+  - `ucl.common.databricks_sync` creates `workspace.ucl_bronze` + managed volume `landing` and mirrors `data/bronze/`: **121 files, 36.2 MB**; re-runs skip unchanged files.
+  - First `dbt build --target prod`: 108 of 178 passed straight away; **one dialect gap**: Spark can't cast ESPN's minute-precision `2024-09-17T16:45Z` → Databricks `iso_to_utc` now parses with an explicit pattern and pins UTC.
+  - Full prod build: **177 pass + 1 expected warning** in 72 s.
+  - **Parity DuckDB vs Databricks: 26/26 identical** (row counts, 618 goals, 8,372,857 attendance, xG and distance sums, first kick-off).
+- **Airflow:** DAG factory → `ucl_medallion` + `ucl_medallion_databricks`, 64 tasks each (the dbt group now covers seeds + bronze + silver + gold + tests).
+  - `ucl_medallion` run `day4_0600`: **64/64 success in 5 min 16 s**.
+  - `ucl_medallion_databricks` run `day4_0600` **failed** at `sync_bronze_to_databricks`: on a re-run, Unity Catalog answers "schema already exists" with a plain `BadRequest`, not `ResourceAlreadyExists`. **Fix:** look up the schema/volume before creating. Re-run `day4_dbx_retry`: **64/64 success in 3 min 42 s**.
+- **Makefile:** `TARGET=dev|prod` for dbt commands, plus `trigger-databricks`, `sync-bronze`, `parity`, `source-checks`.
 
 ---
 

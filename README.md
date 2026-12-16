@@ -52,7 +52,7 @@ make up
 | Superset | http://localhost:8088 | `SUPERSET_ADMIN_USER` / `SUPERSET_ADMIN_PASSWORD` from `.env` |
 | MLflow | http://localhost:5000 | none |
 
-Run `make help` for the other commands (`dbt-debug`, `dbt-build`, `dbt-prod-debug`, ...).
+Run `make help` for the other commands (`dbt-build TARGET=dev|prod`, `trigger`, `trigger-databricks`, `sync-bronze`, `parity`, `test`, ...).
 
 ## Bronze layer
 
@@ -82,6 +82,32 @@ dbt models under `dbt/models/silver/`, built and tested on every run (107 data t
 - **xg_training/**: StatsBomb and Wyscout shots.
 
 All three shot sources share one 105 × 68 m pitch frame, checked by a test anchored on the penalty spot. Engine-specific SQL is isolated in `dbt/macros/cross_db.sql`, so the same models build on DuckDB and Databricks.
+
+## Gold layer
+
+A star schema for analytics plus feature tables for the xG model (`dbt/models/gold/`):
+
+| Table | Grain |
+|---|---|
+| `dim_team`, `dim_player`, `dim_stage` | club (with 2024 UEFA coefficient and pot), player, competition stage |
+| `fct_match` | match: scores, half-time, extra time / penalties, advancing team, venue, attendance |
+| `fct_team_match` | team × match: goals, league-phase points, possession, passes, tackles, shots |
+| `fct_player_match` | player × match squad: starter / sub, goals, assists, shots, cards, saves |
+| `fct_shot` | UCL shot: team, player, situation, body part, outcome, x / y, distance, angle |
+| `ml_xg__train_statsbomb` / `ml_xg__test_wyscout` / `ml_xg__score_ucl` | one shared feature schema for training, testing and scoring the xG model |
+
+Known truths are tested in gold (144 league-phase matches, 618 goals, Liverpool top on 21 points).
+
+## Two targets, identical results
+
+| | Dev | Prod |
+|---|---|---|
+| Engine | DuckDB file | Databricks Free Edition (serverless SQL warehouse, Unity Catalog) |
+| Bronze | views over `data/bronze/` | Delta tables loaded with `read_files` from the volume `/Volumes/workspace/ucl_bronze/landing` |
+| Airflow DAG | `ucl_medallion` | `ucl_medallion_databricks` (adds `sync_bronze_to_databricks`) |
+| Command | `make dbt-build` | `make dbt-build TARGET=prod` |
+
+`make parity` runs the same aggregates on both engines and compares them. Current result: 26/26 identical, including row counts, goals, attendance, xG sums and shot distances.
 
 ## Repository layout
 

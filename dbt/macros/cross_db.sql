@@ -45,6 +45,7 @@
     from read_files(
         '{{ var("bronze_volume_root") }}/{{ source_name }}/{{ dataset }}/',
         format => 'json',
+        pathGlobFilter => '*.jsonl.gz',
         schema => '_source STRING, _dataset STRING, _source_url STRING, _ingested_at STRING, payload STRING'
     )
 )
@@ -87,4 +88,8 @@
     {{ return(adapter.dispatch('iso_to_utc')(expr)) }}
 {%- endmacro %}
 {% macro duckdb__iso_to_utc(expr) -%} cast(timezone('UTC', cast({{ expr }} as timestamptz)) as timestamp) {%- endmacro %}
-{% macro databricks__iso_to_utc(expr) -%} to_timestamp({{ expr }}) {%- endmacro %}
+{# Spark's plain cast rejects ESPN's minute-precision '2024-09-17T16:45Z', so parse explicitly
+   (seconds optional) and pin the result to UTC regardless of the session time zone. #}
+{% macro databricks__iso_to_utc(expr) -%}
+    to_utc_timestamp(to_timestamp({{ expr }}, "yyyy-MM-dd'T'HH:mm[:ss][.SSS]XXX"), current_timezone())
+{%- endmacro %}

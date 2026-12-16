@@ -23,7 +23,9 @@ models:
   ucl_lakehouse:
     bronze:
       +schema: bronze
-      +materialized: view
+      # DuckDB: views straight over the local files. Databricks: Delta tables loaded from
+      # the Unity Catalog volume, i.e. a real bronze layer in the lakehouse.
+      +materialized: "{{ 'table' if target.type == 'databricks' else 'view' }}"
     silver:
       +schema: silver
       +materialized: table

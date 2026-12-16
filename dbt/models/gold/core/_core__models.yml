@@ -1,0 +1,122 @@
+version: 2
+
+models:
+  - name: dim_team
+    description: One row per club in the 2024/25 main stage.
+    columns:
+      - name: team_key
+        data_tests: [unique, not_null]
+      - name: team_code
+        data_tests: [unique, not_null]
+      - name: uefa_coefficient_2024
+        data_tests: [not_null]
+
+  - name: dim_stage
+    description: Competition stages in play order.
+    columns:
+      - name: stage_slug
+        data_tests: [unique, not_null]
+      - name: stage_order
+        data_tests: [unique, not_null]
+
+  - name: dim_player
+    description: One row per player named in at least one squad; team and position from the latest squad.
+    columns:
+      - name: player_id
+        data_tests: [unique, not_null]
+      - name: team_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_team'), field: team_key}
+
+  - name: fct_match
+    description: One row per match.
+    columns:
+      - name: match_id
+        data_tests: [unique, not_null]
+      - name: stage_slug
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_stage'), field: stage_slug}
+      - name: home_team_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_team'), field: team_key}
+      - name: away_team_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_team'), field: team_key}
+      - name: advancing_team_key
+        description: Set for the deciding leg of every knockout tie (null for league phase and first legs).
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_team'), field: team_key}
+
+  - name: fct_team_match
+    description: One row per team per match. points follow league-phase rules and are null in knockouts.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [match_id, team_key]
+    columns:
+      - name: team_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_team'), field: team_key}
+      - name: result
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [W, D, L]
+      - name: possession_pct
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 100}
+
+  - name: fct_player_match
+    description: One row per player per match squad.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [match_id, player_id]
+    columns:
+      - name: player_id
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_player'), field: player_id}
+      - name: match_id
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fct_match'), field: match_id}
+
+  - name: fct_shot
+    description: >
+      One row per UCL 2024/25 shot from ESPN commentary, with team/player keys and geometry
+      (distance to goal centre, angle subtended by the goal mouth).
+    columns:
+      - name: shot_id
+        data_tests: [unique, not_null]
+      - name: match_id
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fct_match'), field: match_id}
+      - name: team_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_team'), field: team_key}
+      - name: player_id
+        description: Null only when two on-pitch teammates share the commentary name.
+        data_tests:
+          - not_null:
+              config:
+                where: "not is_shooter_ambiguous"
+          - relationships:
+              arguments: {to: ref('dim_player'), field: player_id}
+      - name: angle_deg
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 180}
+              config:
+                where: has_location
