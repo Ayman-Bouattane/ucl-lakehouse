@@ -12,7 +12,7 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 | **Phase** | Day 1 done: stack running, Databricks connected, source checks run |
 | **Last updated** | 2026-12-16 |
 | **Next step** | Day 2: bronze ingestion (ESPN, openfootball, StatsBomb shots, UEFA coefficients, Wyscout) as Airflow tasks |
-| **Waiting on you** | (1) Register at statsbomb.com/resource-centre (their licence asks for it); (2) decide on Sofascore (recommendation: drop it) |
+| **Waiting on you** | Register at statsbomb.com/resource-centre (their licence asks for it) |
 
 ---
 
@@ -35,6 +35,7 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 | 2026-12-16 | dbt layout | dbt runs from its own virtualenv in the Airflow image; schemas are fixed to `ucl_bronze` / `ucl_silver` / `ucl_gold` on both targets | Keeps dbt and Airflow dependencies apart; same schema names in dev and prod |
 | 2026-12-16 | GitHub | Repo created **private** for now; made public at the end of the week | Avoids showing a half-built project; one command to flip |
 | 2026-12-16 | Team-strength prior | **ClubElo dropped** → 2024 UEFA club coefficients for all 36 clubs (from Wikipedia's league-phase seeding table, CC BY-SA) as the simulator's prior; Dixon-Coles fitted on UCL results with shrinkage toward that prior | ClubElo's API is unreachable and its site is now a JS app; coefficients are the official pot-seeding numbers and can be committed with attribution |
+| 2026-12-16 | Sofascore | **Dropped.** The xG model is trained on StatsBomb and tested on Wyscout; UCL 2024/25 shot-level xG moves to the roadmap | It blocks automated access, and the project ships no bypass code. The simulator doesn't depend on it |
 | 2026-12-16 | StatsBomb ingestion | Stream the ~12 GB of event files one match at a time, keep only shot events in bronze, never store or commit the full events | Licence §1.2.1 forbids redistributing the data; shots are all the xG model needs |
 
 ### Data sources
@@ -46,10 +47,9 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 | StatsBomb Open Data | xG training data (about 95k shots over 3,961 matches) | No (registration requested by their licence) | No, loaded at run time; attribution + logo in README |
 | Wyscout public dataset (2019, CC BY 4.0) | Test of how well the xG model transfers to another provider | No | No |
 | ~~ClubElo~~ → UEFA club coefficients (Wikipedia) | Pre-season team-strength prior for the simulator | No | **Yes**, with CC BY-SA attribution |
-| Sofascore shot maps | UCL 2024/25 shots: **check not run** (see day-1 log), pending your decision | No | No |
 | API-Football (fallback) | Only if ESPN is missing matches | Free key | No |
 
-**Dropped:** FotMob (terms forbid scraping, and it had soccerdata's scraper removed), FBref (xG deleted 2026-01-20), Understat (no UCL coverage), WhoScored (needs CAPTCHA solving, and the data is Opta's), UEFA.com (terms ban scraping), football-data.org and SportMonks (the parts we need are paid).
+**Dropped:** Sofascore (blocks automated access; dropped 2026-12-16), FotMob (terms forbid scraping, and it had soccerdata's scraper removed), FBref (xG deleted 2026-01-20), Understat (no UCL coverage), WhoScored (needs CAPTCHA solving, and the data is Opta's), UEFA.com (terms ban scraping), football-data.org and SportMonks (the parts we need are paid).
 
 **What goes in the repo:** code, dbt models, the cross-source ID tables, the openfootball seed, model artefacts and aggregated gold outputs. Raw provider responses stay out (gitignored), and no bot-challenge or CAPTCHA bypass code is shipped.
 
@@ -64,10 +64,10 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 - [ ] **Day 3:** silver models (typing, deduplication, team/player ID tables across sources) + dbt tests
 - [ ] **Day 4:** gold star schema (fct_match, fct_shot, fct_player_match, dims) + Databricks prod target
 - [ ] **Day 5:** tournament simulator (Dixon-Coles with a UEFA-coefficient prior + Monte Carlo of league phase and knockouts), scored as a match predictor (log loss / RPS vs a coefficient-only baseline)
-- [ ] **Day 6:** xG model (logistic baseline → calibrated gradient boosting, trained on StatsBomb, checked on Wyscout, tracked in MLflow); applied to UCL 2024/25 only if the Sofascore check passed
+- [ ] **Day 6:** xG model (logistic baseline → calibrated gradient boosting, trained on StatsBomb, tested on Wyscout, tracked in MLflow)
 - [ ] **Day 7:** Superset dashboards, GitHub Actions CI (`dbt build` on DuckDB), README with architecture diagram and screenshots, archive the old repo
 
-**Roadmap (after the week):** gradient-boosted match outcome model with SHAP; player similarity and roles (UMAP + GMM/HDBSCAN); full event data if a legitimate source appears.
+**Roadmap (after the week):** UCL 2024/25 shot-level xG if a legitimate shot source appears; gradient-boosted match outcome model with SHAP; player similarity and roles (UMAP + GMM/HDBSCAN); full event data if a legitimate source appears.
 
 ---
 
@@ -121,12 +121,12 @@ Re-runnable script: `src/ucl/checks/source_checks.py` (`docker compose run --rm 
 
 - Fixed during the run: one ESPN request hit a transient "network unreachable" error inside the container → added retry with exponential backoff (5 retries, also on 429/5xx) to the HTTP session. That will be reused for ingestion.
 - Wyscout (figshare) not checked yet; do it at the start of day 2.
+- **Decision:** Sofascore dropped (agreed with you). UCL 2024/25 shot-level xG moves to the roadmap.
 
 ---
 
 ## Open questions and risks
 
-- **Sofascore (decision pending):** recommended to drop it. The xG model is then benchmarked on StatsBomb + Wyscout, and UCL 2024/25 shot-level xG goes to the roadmap.
 - **StatsBomb registration:** the licence asks users to register (name + email) at statsbomb.com/resource-centre. Only you can do that.
 - **Coefficient prior is a 5-year measure:** it underrates newly strong clubs (e.g. Brest) and overrates fading ones. The simulator shrinks toward it rather than fixing it, and the evaluation will show how much it matters.
 - **Databricks Free Edition limits:** serverless-only compute with usage quotas; check that dbt runs fit before relying on it daily.
