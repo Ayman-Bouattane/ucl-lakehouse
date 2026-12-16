@@ -9,10 +9,10 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 
 | | |
 |---|---|
-| **Phase** | Day 1: scaffold done and the stack is running; data checks next |
+| **Phase** | Day 1 done: stack running, Databricks connected, source checks run |
 | **Last updated** | 2026-12-16 |
-| **Next step** | Day-1 data checks (ESPN 189 matches, Sofascore reachability, StatsBomb licence, ClubElo), then `make dbt-prod-debug` once Databricks is configured |
-| **Waiting on you** | Databricks workspace URL, HTTP path and token pasted into `.env` |
+| **Next step** | Day 2: bronze ingestion (ESPN, openfootball, StatsBomb shots, UEFA coefficients, Wyscout) as Airflow tasks |
+| **Waiting on you** | (1) Register at statsbomb.com/resource-centre (their licence asks for it); (2) decide on Sofascore (recommendation: drop it) |
 
 ---
 
@@ -34,6 +34,8 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 | 2026-12-16 | Serving | Superset reads a read-only snapshot (`ucl_serving.duckdb`) that the DAG's last task publishes, never the dbt working file | DuckDB allows one writer per file; dashboards must not block or lock dbt runs |
 | 2026-12-16 | dbt layout | dbt runs from its own virtualenv in the Airflow image; schemas are fixed to `ucl_bronze` / `ucl_silver` / `ucl_gold` on both targets | Keeps dbt and Airflow dependencies apart; same schema names in dev and prod |
 | 2026-12-16 | GitHub | Repo created **private** for now; made public at the end of the week | Avoids showing a half-built project; one command to flip |
+| 2026-12-16 | Team-strength prior | **ClubElo dropped** → 2024 UEFA club coefficients for all 36 clubs (from Wikipedia's league-phase seeding table, CC BY-SA) as the simulator's prior; Dixon-Coles fitted on UCL results with shrinkage toward that prior | ClubElo's API is unreachable and its site is now a JS app; coefficients are the official pot-seeding numbers and can be committed with attribution |
+| 2026-12-16 | StatsBomb ingestion | Stream the ~12 GB of event files one match at a time, keep only shot events in bronze, never store or commit the full events | Licence §1.2.1 forbids redistributing the data; shots are all the xG model needs |
 
 ### Data sources
 
@@ -41,10 +43,10 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 |---|---|---|---|
 | ESPN site API | Main match data: results, lineups, player/team match stats | No | No, raw JSON is cached locally |
 | openfootball | Public-domain fixtures and results: dbt seed and a reference to check ESPN against | No | **Yes** |
-| StatsBomb Open Data | xG training data (about 88k shots) | No | No, loaded at run time; attribution + logo in README |
+| StatsBomb Open Data | xG training data (about 95k shots over 3,961 matches) | No (registration requested by their licence) | No, loaded at run time; attribution + logo in README |
 | Wyscout public dataset (2019, CC BY 4.0) | Test of how well the xG model transfers to another provider | No | No |
-| ClubElo | Team-strength ratings for the simulator | No | Derived ratings only |
-| Sofascore shot maps | UCL 2024/25 shots, **only if** reachable without bypassing a bot challenge | No | No |
+| ~~ClubElo~~ → UEFA club coefficients (Wikipedia) | Pre-season team-strength prior for the simulator | No | **Yes**, with CC BY-SA attribution |
+| Sofascore shot maps | UCL 2024/25 shots: **check not run** (see day-1 log), pending your decision | No | No |
 | API-Football (fallback) | Only if ESPN is missing matches | Free key | No |
 
 **Dropped:** FotMob (terms forbid scraping, and it had soccerdata's scraper removed), FBref (xG deleted 2026-01-20), Understat (no UCL coverage), WhoScored (needs CAPTCHA solving, and the data is Opta's), UEFA.com (terms ban scraping), football-data.org and SportMonks (the parts we need are paid).
@@ -56,11 +58,12 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 ## One-week plan
 
 - [x] **Day 1a:** scaffold the repo, docker compose (Airflow, Superset, MLflow, Postgres), dbt project with DuckDB + Databricks targets
-- [ ] **Day 1b:** Databricks connection check (`make dbt-prod-debug`). Data checks: ESPN returns all 189 matches; Sofascore shot map reachable without a challenge; StatsBomb licence read and shots counted; ClubElo ratings for all 36 clubs
-- [ ] **Day 2:** bronze ingestion (ESPN, openfootball, StatsBomb, ClubElo) as Airflow tasks
+- [x] **Day 1b:** Databricks connection check (`make dbt-prod-debug`) passes
+- [x] **Day 1c:** data checks (`python -m ucl.checks.source_checks`): ESPN returns all 189 matches; Sofascore shot map reachable without a challenge; StatsBomb licence read and shots counted; ClubElo ratings for all 36 clubs. Results in the day-1c log
+- [ ] **Day 2:** bronze ingestion (ESPN, openfootball, StatsBomb shots, UEFA coefficients, Wyscout) as Airflow tasks
 - [ ] **Day 3:** silver models (typing, deduplication, team/player ID tables across sources) + dbt tests
 - [ ] **Day 4:** gold star schema (fct_match, fct_shot, fct_player_match, dims) + Databricks prod target
-- [ ] **Day 5:** tournament simulator (Dixon-Coles + Elo prior + Monte Carlo of league phase and knockouts), scored as a match predictor (log loss / RPS vs an Elo baseline)
+- [ ] **Day 5:** tournament simulator (Dixon-Coles with a UEFA-coefficient prior + Monte Carlo of league phase and knockouts), scored as a match predictor (log loss / RPS vs a coefficient-only baseline)
 - [ ] **Day 6:** xG model (logistic baseline → calibrated gradient boosting, trained on StatsBomb, checked on Wyscout, tracked in MLflow); applied to UCL 2024/25 only if the Sofascore check passed
 - [ ] **Day 7:** Superset dashboards, GitHub Actions CI (`dbt build` on DuckDB), README with architecture diagram and screenshots, archive the old repo
 
@@ -100,12 +103,30 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
   - MLflow 3 rejected calls from the Airflow container ("Invalid Host header") → added `--allowed-hosts` for the container hostnames.
 - **Verified:** every service is healthy; the DAG loads with no import errors; Airflow and Superset logins work; a test MLflow run was logged from Airflow; `dbt debug` passes on DuckDB; Superset reads (read-only) a DuckDB file written by Airflow.
 - Created the private GitHub repo and pushed the first commit.
+- **Databricks connected:** the workspace URL, SQL warehouse HTTP path and token are in `.env`. `make dbt-prod-debug` passes against the Serverless Starter Warehouse, catalog `workspace` (first connection took about 10 s to start the warehouse).
+
+### 2026-12-16 · Day 1c: source checks
+
+Re-runnable script: `src/ucl/checks/source_checks.py` (`docker compose run --rm airflow-cli -c "python -m ucl.checks.source_checks"`). It writes details to `data/cache/checks/source_checks.json`.
+
+| Check | Result | Notes |
+|---|---|---|
+| ESPN site API | ✅ PASS | **189 matches, 36 teams, 618 goals**, all identical to UEFA's official totals. 144 league phase + 16 playoffs + 16 R16 + 8 QF + 4 SF + 1 final; 2 matches went to extra time and 2 to penalties. Spot-checked 6 match summaries: 11 starters per side, 14 player stats, 28 team stats, key events. Date-range queries return HTTP 400, so ingestion walks the season one day at a time |
+| openfootball | ✅ PASS | CC0, all 189 results with half-time scores. Team names differ from ESPN (e.g. "FC Internazionale Milano" vs "Internazionale"), so silver needs a team crosswalk |
+| StatsBomb Open Data | ✅ PASS | 80 competition-seasons, **3,961 matches**, ~24 shots/match on a sample → **~95k shots** (~64k men's). Shot fields: location (120×80), end location, body part, technique, type, first time, freeze frame, `statsbomb_xg`. Full events ≈ 12 GB. Repo moved to `hudl/open-data` (old URLs redirect) |
+| StatsBomb licence | ✅ read | User Agreement (updated 8 Sep 2023): free for research/analysis; analysis may be shared publicly; **no redistributing or reproducing the data**, **no commercial use**, **StatsBomb logo required** on any published analysis, and users are **asked to register** at statsbomb.com/resource-centre |
+| ClubElo | ❌ FAIL | API returns redirects or connection errors; the website is now a JS app with no data feed. Not scraped. Replaced by UEFA coefficients |
+| UEFA club coefficients | ✅ PASS | All 36 league-phase clubs have a 2024 coefficient in Wikipedia's seeding table (CC BY-SA) |
+| Sofascore | ⏸️ not run | My single test request was blocked by Claude Code's safety check as unauthorised access, and I didn't work around it. The earlier research already saw 403s even on robots.txt |
+
+- Fixed during the run: one ESPN request hit a transient "network unreachable" error inside the container → added retry with exponential backoff (5 retries, also on 429/5xx) to the HTTP session. That will be reused for ingestion.
+- Wyscout (figshare) not checked yet; do it at the start of day 2.
 
 ---
 
 ## Open questions and risks
 
-- **Sofascore reachability:** if the day-1 check fails, the xG model is benchmarked on StatsBomb + Wyscout only, and UCL 2024/25 shot xG moves to the roadmap.
-- **StatsBomb licence:** the licence PDF hasn't been read yet; confirm the non-commercial and attribution terms on day 1.
-- **ClubElo API down (502):** fall back to the data embedded in the website, or compute Elo from results.
+- **Sofascore (decision pending):** recommended to drop it. The xG model is then benchmarked on StatsBomb + Wyscout, and UCL 2024/25 shot-level xG goes to the roadmap.
+- **StatsBomb registration:** the licence asks users to register (name + email) at statsbomb.com/resource-centre. Only you can do that.
+- **Coefficient prior is a 5-year measure:** it underrates newly strong clubs (e.g. Brest) and overrates fading ones. The simulator shrinks toward it rather than fixing it, and the evaluation will show how much it matters.
 - **Databricks Free Edition limits:** serverless-only compute with usage quotas; check that dbt runs fit before relying on it daily.

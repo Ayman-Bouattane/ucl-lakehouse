@@ -15,7 +15,7 @@ flowchart LR
         OF[openfootball<br/>fixtures, public domain]
         SB[StatsBomb Open Data<br/>xG training shots]
         WY[Wyscout public dataset<br/>xG transfer check]
-        ELO[ClubElo<br/>team strength]
+        ELO[UEFA club coefficients<br/>team-strength prior]
     end
     subgraph Airflow
         B[(Bronze<br/>raw, append-only)]
@@ -70,5 +70,6 @@ data/             Local data (gitignored): bronze files, DuckDB warehouse, cache
 Only code, dbt models, cross-source ID tables, the public-domain openfootball seed, and aggregated outputs are committed. Raw provider responses stay local. See [docs/research/data-source-survey.md](docs/research/data-source-survey.md) for why each source was chosen or dropped.
 
 - Fixtures from [openfootball](https://github.com/openfootball/champions-league), public domain.
-- Shot data for xG training from [StatsBomb Open Data](https://github.com/statsbomb/open-data). Attribution and logo will be added per StatsBomb's terms.
+- Shot data for xG training from [StatsBomb Open Data](https://github.com/statsbomb/open-data), used under the StatsBomb Public Data User Agreement (research, non-commercial, no redistribution). The StatsBomb logo will be added to all published analysis.
+- 2024 UEFA club coefficients from Wikipedia's [2024–25 UEFA Champions League league phase](https://en.wikipedia.org/wiki/2024%E2%80%9325_UEFA_Champions_League_league_phase) article, CC BY-SA 4.0.
 - Wyscout public dataset: Pappalardo et al. (2019), *A public data set of spatio-temporal match events in soccer competitions*, Scientific Data, CC BY 4.0.
