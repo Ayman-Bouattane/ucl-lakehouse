@@ -1,0 +1,31 @@
+name: ucl_lakehouse
+version: "0.1.0"
+config-version: 2
+profile: ucl_lakehouse
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+analysis-paths: ["analyses"]
+
+target-path: target
+clean-targets: [target, dbt_packages]
+
+# Medallion layers. Schemas resolve to ucl_bronze / ucl_silver / ucl_gold
+# on both targets (see macros/generate_schema_name.sql).
+models:
+  ucl_lakehouse:
+    bronze:
+      +schema: bronze
+      +materialized: view
+    silver:
+      +schema: silver
+      +materialized: table
+    gold:
+      +schema: gold
+      +materialized: table
+
+seeds:
+  ucl_lakehouse:
+    +schema: bronze

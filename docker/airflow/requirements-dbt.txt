@@ -1,0 +1,4 @@
+# dbt-core is capped below 1.12.8 by dbt-databricks 1.13.1
+dbt-core==1.12.7
+dbt-duckdb==1.12.0
+dbt-databricks==1.13.1

@@ -1,0 +1,10 @@
+astronomer-cosmos==1.16.0
+duckdb==2.0.1
+pyarrow
+pandas
+requests
+statsbombpy==1.22.0
+scipy
+scikit-learn
+mlflow-skinny==3.18.1
+databricks-sdk

@@ -1,0 +1,40 @@
+# Secrets
+.env
+.env.*
+!.env.example
+.databrickscfg
+
+# Data: raw provider responses and warehouses never go to git (see JOURNAL.md, "What goes in the repo")
+data/**
+!data/**/
+!data/**/.gitkeep
+*.duckdb
+*.duckdb.wal
+mlruns/
+mlartifacts/
+
+# Airflow runtime
+airflow/logs/
+airflow/config/airflow.cfg
+airflow/config/simple_auth_manager_passwords.json*
+
+# dbt
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+dbt/.user.yml
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store

@@ -1,0 +1,74 @@
+# UCL 2024/25 Lakehouse
+
+An end-to-end data platform for the 2024/25 UEFA Champions League, the first season of the 36-team league phase, won by Paris Saint-Germain (5-0 against Inter in Munich).
+
+Raw data from several sources lands in a **bronze** layer, is cleaned and matched across sources in **silver**, and is modelled into a **gold** star schema. Two models run on top: a **tournament simulator** and an **expected-goals (xG) model**. **Apache Superset** dashboards read the results.
+
+> 🚧 Work in progress. See [JOURNAL.md](JOURNAL.md) for the day-by-day log and decisions.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Sources
+        ESPN[ESPN API<br/>matches, lineups, stats]
+        OF[openfootball<br/>fixtures, public domain]
+        SB[StatsBomb Open Data<br/>xG training shots]
+        WY[Wyscout public dataset<br/>xG transfer check]
+        ELO[ClubElo<br/>team strength]
+    end
+    subgraph Airflow
+        B[(Bronze<br/>raw, append-only)]
+        S[(Silver<br/>typed, deduplicated,<br/>cross-source IDs)]
+        G[(Gold<br/>star schema + ML outputs)]
+        ML[Simulator + xG<br/>MLflow]
+    end
+    Sources --> B -->|dbt| S -->|dbt| G
+    G --> ML --> G
+    G --> SS[Apache Superset]
+```
+
+| Layer | Dev (local, CI) | Prod |
+|---|---|---|
+| Storage + compute | DuckDB | Databricks Free Edition (Unity Catalog) |
+| Transforms | dbt (`dbt-duckdb`) | dbt (`dbt-databricks`) |
+| Orchestration | Apache Airflow 3 + astronomer-cosmos | same |
+| Experiment tracking | MLflow (container) | Databricks-managed MLflow |
+| BI | Apache Superset | Apache Superset |
+
+## Quickstart
+
+Requirements: Docker with Compose, about 8 GB of free RAM.
+
+```bash
+cp .env.example .env   # then fill in the values (see comments in the file)
+make build
+make up
+```
+
+| Service | URL | Login |
+|---|---|---|
+| Airflow | http://localhost:8080 | `AIRFLOW_ADMIN_USER` / `AIRFLOW_ADMIN_PASSWORD` from `.env` |
+| Superset | http://localhost:8088 | `SUPERSET_ADMIN_USER` / `SUPERSET_ADMIN_PASSWORD` from `.env` |
+| MLflow | http://localhost:5000 | none |
+
+Run `make help` for the other commands (`dbt-debug`, `dbt-build`, `dbt-prod-debug`, ...).
+
+## Repository layout
+
+```
+airflow/dags/     Airflow DAGs (ucl_medallion)
+dbt/              dbt project: models/{bronze,silver,gold}, two targets in profiles.yml
+src/ucl/          Python package: ingestion, ML, shared config
+docker/           Images for Airflow and Superset, Postgres init script
+docs/research/    Data source survey and research notes
+data/             Local data (gitignored): bronze files, DuckDB warehouse, caches
+```
+
+## Data and licences
+
+Only code, dbt models, cross-source ID tables, the public-domain openfootball seed, and aggregated outputs are committed. Raw provider responses stay local. See [docs/research/data-source-survey.md](docs/research/data-source-survey.md) for why each source was chosen or dropped.
+
+- Fixtures from [openfootball](https://github.com/openfootball/champions-league), public domain.
+- Shot data for xG training from [StatsBomb Open Data](https://github.com/statsbomb/open-data). Attribution and logo will be added per StatsBomb's terms.
+- Wyscout public dataset: Pappalardo et al. (2019), *A public data set of spatio-temporal match events in soccer competitions*, Scientific Data, CC BY 4.0.
