@@ -1,15 +1,20 @@
 """UCL 2024/25 medallion pipeline.
 
-Day-1 skeleton: every step is an EmptyOperator so the DAG graph shows the
-target shape. Each placeholder is replaced by the real task as it is built
-(ingestion on day 2, dbt via Cosmos on days 3-4, ML on days 5-6).
+ingest_bronze  real tasks: each source lands raw records under data/bronze/
+transform      placeholders, replaced by dbt (via Cosmos) on days 3-4
+ml             placeholders, replaced by the simulator and xG model on days 5-6
+publish        placeholder for the read-only serving snapshot Superset reads
 """
 
 from __future__ import annotations
 
+from datetime import timedelta
+
 import pendulum
 from airflow.providers.standard.operators.empty import EmptyOperator
-from airflow.sdk import dag, task_group
+from airflow.sdk import dag, task, task_group
+
+INGEST_DEFAULTS = {"retries": 2, "retry_delay": timedelta(minutes=2)}
 
 
 @dag(
@@ -18,13 +23,49 @@ from airflow.sdk import dag, task_group
     schedule=None,  # season is finished; runs are triggered manually
     start_date=pendulum.datetime(2026, 12, 1, tz="UTC"),
     catchup=False,
+    max_active_runs=1,
     tags=["ucl", "medallion"],
+    params={"force": False},  # re-ingest even if today's bronze partition is complete
 )
 def ucl_medallion():
     @task_group(group_id="ingest_bronze")
     def ingest_bronze():
-        for source in ("espn", "openfootball", "statsbomb", "wyscout", "clubelo"):
-            EmptyOperator(task_id=f"ingest_{source}")
+        # Imports live inside the tasks so DAG parsing stays fast and dependency-free.
+        @task(**INGEST_DEFAULTS)
+        def ingest_espn(params=None):
+            from ucl.ingest import espn
+
+            return espn.run(force=params["force"])
+
+        @task(**INGEST_DEFAULTS)
+        def ingest_openfootball(params=None):
+            from ucl.ingest import openfootball
+
+            return openfootball.run(force=params["force"])
+
+        @task(**INGEST_DEFAULTS)
+        def ingest_uefa_coefficients(params=None):
+            from ucl.ingest import uefa_coefficients
+
+            return uefa_coefficients.run(force=params["force"])
+
+        @task(**INGEST_DEFAULTS, execution_timeout=timedelta(hours=2))
+        def ingest_statsbomb(params=None):
+            from ucl.ingest import statsbomb
+
+            return statsbomb.run(force=params["force"])
+
+        @task(**INGEST_DEFAULTS)
+        def ingest_wyscout(params=None):
+            from ucl.ingest import wyscout
+
+            return wyscout.run(force=params["force"])
+
+        ingest_espn()
+        ingest_openfootball()
+        ingest_uefa_coefficients()
+        ingest_statsbomb()
+        ingest_wyscout()
 
     @task_group(group_id="transform")
     def transform():

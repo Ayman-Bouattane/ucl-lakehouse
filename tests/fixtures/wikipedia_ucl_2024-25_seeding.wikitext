@@ -1,0 +1,165 @@
+==Teams and seeding==
+The 36 teams were divided into four pots of nine teams each, with the Champions League title holders automatically placed as the top seed of pot 1.<ref>{{cite news |url=https://www.uefa.com/uefachampionsleague/news/0290-1bb8f464468e-3d7a47f2094d-1000/ |title=Champions League: League phase draw pots confirmed |website=[[UEFA]] |publisher=Union of European Football Associations |date=29 August 2024 |access-date=29 August 2024}}</ref> All remaining teams were allocated to pots based on their 2024 [[UEFA coefficient#Men's club coefficient|UEFA club coefficients]].<ref name="club coefficients">{{cite web |url=https://www.uefa.com/nationalassociations/uefarankings/club/?year=2024 |title=Club coefficients |website=[[UEFA]] |publisher=Union of European Football Associations |date=1 June 2024 |access-date=1 June 2024}}</ref> The participants included:
+*29 teams which entered at this stage
+*7 winners of the [[2024–25 UEFA Champions League qualifying phase and play-off round#Play-off round|play-off round]] (5 from the [[2024–25 UEFA Champions League qualifying phase and play-off round#Champions Path 4|Champions Path]], 2 from the [[2024–25 UEFA Champions League qualifying phase and play-off round#League Path 4|League Path]])
+
+{| class="wikitable"
+|-
+!Key to colours
+|-style="background-color:#BBF3BB"
+|Teams ranked 1 to 8 advanced to the '''[[2024–25 UEFA Champions League knockout phase#Round of 16|round of 16]]''' as a seeded team
+|-style="background-color:#BBF3FF"
+|Teams ranked 9 to 16 advanced to the '''[[2024–25 UEFA Champions League knockout phase#Knockout phase play-offs|knockout phase play-offs]]''' as a seeded team
+|-style="background-color:#CCF9FF"
+|Teams ranked 17 to 24 advanced to the '''[[2024–25 UEFA Champions League knockout phase#Knockout phase play-offs|knockout phase play-offs]]''' as an unseeded team
+|}
+
+{{table alignment}}
+{|
+|-style="vertical-align:top"
+|
+{| class="wikitable defaultleft col2center col3right"
+|+Pot 1
+!Team
+!Notes
+!{{Tooltip|Coeff.|UEFA Club Coefficient}}
+|-style="background-color:#BBF3FF"
+|{{#invoke:flag|fbaicon|ESP}} [[Real Madrid CF|Real Madrid]] || {{Cref2|TH}}
+|136.000
+|-style="background-color:#CCF9FF"
+|{{#invoke:flag|fbaicon|ENG}} [[Manchester City F.C.|Manchester City]] ||
+|148.000
+|-style="background-color:#BBF3FF"
+|{{#invoke:flag|fbaicon|GER}} [[FC Bayern Munich|Bayern Munich]] ||
+|144.000
+|-style="background-color:#BBF3FF"
+|{{#invoke:flag|fbaicon|FRA}} [[Paris Saint-Germain FC|Paris Saint-Germain]] ||
+|116.000
+|-style="background-color:#BBF3BB"
+|{{#invoke:flag|fbaicon|ENG}} [[Liverpool F.C.|Liverpool]] ||
+|114.000
+|-style="background-color:#BBF3BB"
+|{{#invoke:flag|fbaicon|ITA}} [[Inter Milan]] ||
+|101.000
+|-style="background-color:#BBF3FF"
+|{{#invoke:flag|fbaicon|GER}} [[Borussia Dortmund]] ||
+|97.000
+|-
+|{{#invoke:flag|fbaicon|GER}} [[RB Leipzig]] ||
+|97.000
+|-style="background-color:#BBF3BB"
+|{{#invoke:flag|fbaicon|ESP}} [[FC Barcelona|Barcelona]] ||
+|91.000
+|}
+|
+{| class="wikitable defaultleft col2center col3right"
+|+Pot 2
+!Team
+!Notes
+!{{Tooltip|Coeff.|UEFA Club Coefficient}}
+|-style="background-color:#BBF3BB"
+|{{#invoke:flag|fbaicon|GER}} [[Bayer 04 Leverkusen|Bayer Leverkusen]] ||
+|90.000
+|-style="background-color:#BBF3BB"
+|{{#invoke:flag|fbaicon|ESP}} [[Atlético Madrid]] ||
+|89.000
+|-style="background-color:#BBF3FF"
+|{{#invoke:flag|fbaicon|ITA}} [[Atalanta BC|Atalanta]] || {{Cref2|EL}}
+|81.000
+|-style="background-color:#CCF9FF"
+|{{#invoke:flag|fbaicon|ITA}} [[Juventus FC|Juventus]] ||
+|80.000
+|-style="background-color:#BBF3FF"
+|{{#invoke:flag|fbaicon|POR}} [[S.L. Benfica|Benfica]] ||
+|79.000
+|-style="background-color:#BBF3BB"
+|{{#invoke:flag|fbaicon|ENG}} [[Arsenal F.C.|Arsenal]] ||
+|72.000
+|-style="background-color:#CCF9FF"
+|{{#invoke:flag|fbaicon|BEL}} [[Club Brugge KV|Club Brugge]] ||
+|64.000
+|-
+|{{#invoke:flag|fbaicon|UKR}} [[FC Shakhtar Donetsk|Shakhtar Donetsk]] ||
+|63.000
+|-style="background-color:#BBF3FF"
+|{{#invoke:flag|fbaicon|ITA}} [[AC Milan|Milan]] ||
+|59.000
+|}
+|
+{| class="wikitable defaultleft col2center col3right"
+|+Pot 3
+!Team
+!Notes
+!{{Tooltip|Coeff.|UEFA Club Coefficient}}
+|-style="background-color:#CCF9FF"
+|{{#invoke:flag|fbaicon|NED}} [[Feyenoord]] ||
+|57.000
+|-style="background-color:#CCF9FF"
+|{{#invoke:flag|fbaicon|POR}} [[Sporting CP]] ||
+|54.500
+|-style="background-color:#BBF3FF"
+|{{#invoke:flag|fbaicon|NED}} [[PSV Eindhoven]] ||
+|54.000
+|-
+|{{#invoke:flag|fbaicon|CRO}} [[GNK Dinamo Zagreb|Dinamo Zagreb]] || {{Cref2|CP}}
+|50.000
+|-
+|{{#invoke:flag|fbaicon|AUT}} [[FC Red Bull Salzburg|Red Bull Salzburg]] || {{Cref2|LP}}
+|50.000
+|-style="background-color:#BBF3BB"
+|{{#invoke:flag|fbaicon|FRA}} [[Lille OSC|Lille]] || {{Cref2|LP}}
+|47.000
+|-
+|{{#invoke:flag|fbaicon|SRB}} [[Red Star Belgrade]] || {{Cref2|CP}}
+|40.000
+|-
+|{{#invoke:flag|fbaicon|SUI}} [[BSC Young Boys|Young Boys]] || {{Cref2|CP}}
+|34.500
+|-style="background-color:#CCF9FF"
+|{{#invoke:flag|fbaicon|SCO}} [[Celtic F.C.|Celtic]] ||
+|32.000
+|}
+|
+{| class="wikitable defaultleft col2center col3right"
+|+Pot 4
+!Team
+!Notes
+!{{Tooltip|Coeff.|UEFA Club Coefficient}}
+|-
+|{{#invoke:flag|fbaicon|SVK}} [[ŠK Slovan Bratislava|Slovan Bratislava]] || {{Cref2|CP}}
+|30.500
+|-style="background-color:#CCF9FF"
+|{{#invoke:flag|fbaicon|FRA}} [[AS Monaco FC|Monaco]] ||
+|24.000
+|-
+|{{#invoke:flag|fbaicon|CZE}} [[AC Sparta Prague|Sparta Prague]] || {{Cref2|CP}}
+|22.500
+|-style="background-color:#BBF3BB"
+|{{#invoke:flag|fbaicon|ENG}} [[Aston Villa F.C.|Aston Villa]] ||
+|20.860
+|-
+|{{#invoke:flag|fbaicon|ITA}} [[Bologna FC 1909|Bologna]] ||
+|18.056
+|-
+|{{#invoke:flag|fbaicon|ESP}} [[Girona FC|Girona]] ||
+|17.897
+|-
+|{{#invoke:flag|fbaicon|GER}} [[VfB Stuttgart]] ||
+|17.324
+|-
+|{{#invoke:flag|fbaicon|AUT}} [[SK Sturm Graz|Sturm Graz]] ||
+|14.500
+|-style="background-color:#CCF9FF"
+|{{#invoke:flag|fbaicon|FRA}} [[Stade Brestois 29|Brest]] ||
+|13.366
+|}
+|}
+
+'''Notes'''
+{{Cnote2 Begin|liststyle=disc}}
+{{Cnote2|TH|n=0|<sup>TH</sup> Champions League title holders (automatic top seed of pot 1)}}
+{{Cnote2|EL|n=0|<sup>EL</sup> Europa League title holders}}
+{{Cnote2|CP|n=0|<sup>CP</sup> Winners of the play-off round (Champions Path)}}
+{{Cnote2|LP|n=0|<sup>LP</sup> Winners of play-off round (League Path)}}
+{{Cnote2 End}}
+

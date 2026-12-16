@@ -8,3 +8,4 @@ scipy
 scikit-learn
 mlflow-skinny==3.18.1
 databricks-sdk
+pytest==8.*

@@ -19,6 +19,12 @@ ps: ## Show service status
 logs: ## Follow logs of all services
 	docker compose logs -f --tail=100
 
+test: ## Run the Python tests inside the Airflow image
+	$(DBT) 'cd /opt/airflow && python -m pytest -q tests'
+
+trigger: ## Trigger the ucl_medallion DAG in Airflow
+	docker compose exec airflow-scheduler airflow dags trigger ucl_medallion
+
 dbt-debug: ## Check the dbt connection for DBT_TARGET (default dev)
 	$(DBT) 'cd $$DBT_PROJECT_DIR && $$DBT_EXECUTABLE debug --target $${DBT_TARGET:-dev}'
 

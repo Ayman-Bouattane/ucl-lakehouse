@@ -54,12 +54,31 @@ make up
 
 Run `make help` for the other commands (`dbt-debug`, `dbt-build`, `dbt-prod-debug`, ...).
 
+## Bronze layer
+
+Each source lands under `data/bronze/<source>/<dataset>/ingest_date=YYYY-MM-DD/` as gzipped JSONL. Every line wraps the record exactly as the source sent it:
+
+```json
+{"_source": "espn", "_dataset": "match_summary", "_source_url": "...", "_ingested_at": "...", "payload": {...}}
+```
+
+Writes are atomic (temp file + rename), and a partition only counts once its `_SUCCESS.json` manifest exists. Ingestion fails loudly when a source breaks its contract (for example, ESPN returning anything other than 189 matches).
+
+| Source | Datasets |
+|---|---|
+| ESPN | `scoreboard_events`, `match_summary` |
+| openfootball | `cl_txt` (raw file), `matches` (parsed) |
+| UEFA coefficients | `wikitext` (pinned Wikipedia revision), `clubs` |
+| StatsBomb | `competitions`, `matches`, `shots` (shot events only) |
+| Wyscout | `competitions`, `teams`, `matches`, `tags`, `event_names`, `shots` |
+
 ## Repository layout
 
 ```
 airflow/dags/     Airflow DAGs (ucl_medallion)
 dbt/              dbt project: models/{bronze,silver,gold}, two targets in profiles.yml
-src/ucl/          Python package: ingestion, ML, shared config
+src/ucl/          Python package: ingestion (one module per source), checks, ML, shared helpers
+tests/            pytest suite and small licensed fixtures
 docker/           Images for Airflow and Superset, Postgres init script
 docs/research/    Data source survey and research notes
 data/             Local data (gitignored): bronze files, DuckDB warehouse, caches

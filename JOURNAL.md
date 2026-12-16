@@ -9,9 +9,9 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 
 | | |
 |---|---|
-| **Phase** | Day 1 done: stack running, Databricks connected, source checks run |
+| **Phase** | Day 2 done: all five sources landed in bronze through Airflow |
 | **Last updated** | 2026-12-16 |
-| **Next step** | Day 2: bronze ingestion (ESPN, openfootball, StatsBomb shots, UEFA coefficients, Wyscout) as Airflow tasks |
+| **Next step** | Day 3: silver dbt models (typing, deduplication, team crosswalk across ESPN / openfootball / coefficients) + dbt tests |
 | **Waiting on you** | Register at statsbomb.com/resource-centre (their licence asks for it) |
 
 ---
@@ -36,6 +36,9 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 | 2026-12-16 | GitHub | Repo created **private** for now; made public at the end of the week | Avoids showing a half-built project; one command to flip |
 | 2026-12-16 | Team-strength prior | **ClubElo dropped** → 2024 UEFA club coefficients for all 36 clubs (from Wikipedia's league-phase seeding table, CC BY-SA) as the simulator's prior; Dixon-Coles fitted on UCL results with shrinkage toward that prior | ClubElo's API is unreachable and its site is now a JS app; coefficients are the official pot-seeding numbers and can be committed with attribution |
 | 2026-12-16 | Sofascore | **Dropped.** The xG model is trained on StatsBomb and tested on Wyscout; UCL 2024/25 shot-level xG moves to the roadmap | It blocks automated access, and the project ships no bypass code. The simulator doesn't depend on it |
+| 2026-12-16 | Bronze format | Gzipped JSONL per `source/dataset/ingest_date=`; each line is an envelope (`_source`, `_dataset`, `_source_url`, `_ingested_at`) around the untouched `payload`. Atomic writes + a `_SUCCESS.json` manifest; re-runs skip complete partitions (`force` param to override) | Silver can always be rebuilt from bronze; DuckDB `read_json` and Databricks `read_files` both read it; reading `payload` as JSON avoids giant inferred schemas |
+| 2026-12-16 | Ingestion contracts | Each ingester raises if the source breaks its contract (ESPN ≠ 189 matches or missing lineups, openfootball ≠ 189, coefficients ≠ 36 across 4 pots, Wyscout ≠ 7 competitions or MD5 mismatch) | Fail loudly at the door instead of loading bad data downstream |
+| 2026-12-16 | Text sources | openfootball (Football.TXT) and Wikipedia (wikitext) are parsed mechanically in Python at ingestion, with the raw file kept next to the parsed records; the Wikipedia revision ID is pinned | SQL can't parse these formats; keeping the raw file and revision makes the numbers reproducible |
 | 2026-12-16 | StatsBomb ingestion | Stream the ~12 GB of event files one match at a time, keep only shot events in bronze, never store or commit the full events | Licence §1.2.1 forbids redistributing the data; shots are all the xG model needs |
 
 ### Data sources
@@ -45,7 +48,7 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 | ESPN site API | Main match data: results, lineups, player/team match stats | No | No, raw JSON is cached locally |
 | openfootball | Public-domain fixtures and results: dbt seed and a reference to check ESPN against | No | **Yes** |
 | StatsBomb Open Data | xG training data (about 95k shots over 3,961 matches) | No (registration requested by their licence) | No, loaded at run time; attribution + logo in README |
-| Wyscout public dataset (2019, CC BY 4.0) | Test of how well the xG model transfers to another provider | No | No |
+| Wyscout public dataset (2019, CC BY 4.0 per the Scientific Data paper; figshare's API shows no licence field) | Test of how well the xG model transfers to another provider | No | No |
 | ~~ClubElo~~ → UEFA club coefficients (Wikipedia) | Pre-season team-strength prior for the simulator | No | **Yes**, with CC BY-SA attribution |
 | API-Football (fallback) | Only if ESPN is missing matches | Free key | No |
 
@@ -60,7 +63,7 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 - [x] **Day 1a:** scaffold the repo, docker compose (Airflow, Superset, MLflow, Postgres), dbt project with DuckDB + Databricks targets
 - [x] **Day 1b:** Databricks connection check (`make dbt-prod-debug`) passes
 - [x] **Day 1c:** data checks (`python -m ucl.checks.source_checks`): ESPN returns all 189 matches; Sofascore shot map reachable without a challenge; StatsBomb licence read and shots counted; ClubElo ratings for all 36 clubs. Results in the day-1c log
-- [ ] **Day 2:** bronze ingestion (ESPN, openfootball, StatsBomb shots, UEFA coefficients, Wyscout) as Airflow tasks
+- [x] **Day 2:** bronze ingestion (ESPN, openfootball, StatsBomb shots, UEFA coefficients, Wyscout) as Airflow tasks
 - [ ] **Day 3:** silver models (typing, deduplication, team/player ID tables across sources) + dbt tests
 - [ ] **Day 4:** gold star schema (fct_match, fct_shot, fct_player_match, dims) + Databricks prod target
 - [ ] **Day 5:** tournament simulator (Dixon-Coles with a UEFA-coefficient prior + Monte Carlo of league phase and knockouts), scored as a match predictor (log loss / RPS vs a coefficient-only baseline)
@@ -122,6 +125,28 @@ Re-runnable script: `src/ucl/checks/source_checks.py` (`docker compose run --rm 
 - Fixed during the run: one ESPN request hit a transient "network unreachable" error inside the container → added retry with exponential backoff (5 retries, also on 429/5xx) to the HTTP session. That will be reused for ingestion.
 - Wyscout (figshare) not checked yet; do it at the start of day 2.
 - **Decision:** Sofascore dropped (agreed with you). UCL 2024/25 shot-level xG moves to the roadmap.
+
+### 2026-12-16 · Day 2: bronze ingestion
+
+- **Wyscout check:** ✅ events.zip is only 77 MB (matches.zip 0.6 MB), figshare publishes MD5s for every file, citation DOI `10.6084/m9.figshare.c.4415000.v5`.
+- **Shared helpers:** `ucl/common/http.py` (one session: project User-Agent, gzip, retry with backoff on connection errors / 429 / 5xx) and `ucl/common/bronze.py` (`BronzePartition`: envelope writer, atomic writes, `_SUCCESS.json` manifests, skip-if-complete).
+- **One ingestion module per source** in `src/ucl/ingest/`: `espn`, `openfootball`, `uefa_coefficients`, `statsbomb` (streams each match's events with 8 threads, keeps only shots, resumable per competition-season), `wyscout` (downloads once into `data/cache/`, verifies MD5, reads the zips in memory without extracting).
+- **Airflow:** the `ingest_bronze` group now runs the five real tasks in parallel (2 retries each, 2 h timeout for StatsBomb). DAG param `force` re-ingests. Transform / ML / publish are still placeholders.
+- **Tests:** `tests/test_ingest_parsers.py`, 8 tests on the openfootball and Wikipedia parsers using small licensed fixtures (`tests/fixtures/`). pytest added to the Airflow image; `make test` runs them.
+- **First full run** (`day2_bronze_0519`): ✅ success in **6 min 30 s**, ~36 MB of bronze in total:
+
+| Dataset | Rows | Notes |
+|---|---|---|
+| espn/scoreboard_events, espn/match_summary | 189 + 189 | 189 distinct event IDs; final has 22 + 23 players in the rosters |
+| openfootball/matches (+ raw cl.txt) | 189 | |
+| uefa_coefficients/clubs (+ raw wikitext) | 36 | Wikipedia revision `1390241909` pinned |
+| statsbomb/competitions, matches, shots | 80 / 3,961 / **101,227** | 66,854 men's + 34,373 women's shots. Mean StatsBomb xG 0.107 vs actual goal rate 0.112, a good sanity check |
+| wyscout/competitions, teams, matches, tags, event_names, shots | 7 / 142 / 1,941 / 59 / 36 / **43,078** | Shots: Italy 8,806, England 8,451, France 8,327, Spain 7,979, Germany 6,898, World Cup 1,419, Euro 1,198 |
+
+- **Re-run check:** calling every ingester again returns `skipped` for all five, so re-triggering the DAG costs nothing.
+- **Data-quality findings for silver:**
+  - ESPN flags 2 matches as decided in extra time without penalties, but openfootball has no `a.e.t.` marker on them (e.g. Inter 4-3 Barcelona, SF 2nd leg).
+  - StatsBomb has more shots than estimated (101k vs ~95k) because the women's competitions average more shots per match. The xG training set should filter to men's competitions in silver.
 
 ---
 
