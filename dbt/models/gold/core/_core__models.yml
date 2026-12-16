@@ -120,3 +120,14 @@ models:
               arguments: {min_value: 0, max_value: 180}
               config:
                 where: has_location
+
+  - name: fct_knockout_tie
+    description: One row per knockout tie (16 play-offs... final) with aggregate score and winner.
+    columns:
+      - name: tie_id
+        data_tests: [unique, not_null]
+      - name: winner_team_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments: {to: ref('dim_team'), field: team_key}

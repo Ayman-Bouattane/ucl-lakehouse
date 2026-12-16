@@ -98,6 +98,14 @@ A star schema for analytics plus feature tables for the xG model (`dbt/models/go
 
 Known truths are tested in gold (144 league-phase matches, 618 goals, Liverpool top on 21 points).
 
+## Tournament simulator
+
+`src/ucl/ml/` fits a **Dixon-Coles** model on 90-minute scores, with each team's strength split into a part explained by its 2024 UEFA coefficient and a ridge-penalised residual the matches must earn.
+
+- **Walk-forward evaluation:** before each of 17 rounds the model is refitted on earlier rounds only. Shrinkage is tuned on league matchdays 2-8, and the 45 knockout matches are held out. On that hold-out the selected model scores log loss 1.042 against 1.059-1.090 for three baselines.
+- **Monte Carlo:** 10,000 tournaments from six points in the season, with real two-legged tie mechanics and the actual bracket. PSG's title chances went 8.2% pre-season → 2.1% after finishing 15th in the league phase → 53.8% before the final.
+- **Outputs:** written to bronze, exposed as `ml_sim__*` gold tables by dbt, and logged to MLflow.
+
 ## Two targets, identical results
 
 | | Dev | Prod |
@@ -107,7 +115,7 @@ Known truths are tested in gold (144 league-phase matches, 618 goals, Liverpool 
 | Airflow DAG | `ucl_medallion` | `ucl_medallion_databricks` (adds `sync_bronze_to_databricks`) |
 | Command | `make dbt-build` | `make dbt-build TARGET=prod` |
 
-`make parity` runs the same aggregates on both engines and compares them. Current result: 26/26 identical, including row counts, goals, attendance, xG sums and shot distances.
+`make parity` runs the same aggregates on both engines and compares them. Current result: 34/34 identical, including row counts, goals, attendance, xG sums, shot distances and the simulator's outputs (same seed, same numbers).
 
 ## Repository layout
 

@@ -26,12 +26,17 @@ models:
       # DuckDB: views straight over the local files. Databricks: Delta tables loaded from
       # the Unity Catalog volume, i.e. a real bronze layer in the lakehouse.
       +materialized: "{{ 'table' if target.type == 'databricks' else 'view' }}"
+      ml_outputs:
+        +tags: [ml_output]
     silver:
       +schema: silver
       +materialized: table
     gold:
       +schema: gold
       +materialized: table
+      ml_outputs:
+        # Built after the ML tasks have written their outputs (see the Airflow DAG).
+        +tags: [ml_output]
 
 # Seeds are hand-curated reference data (e.g. the team crosswalk), so they live in silver.
 seeds:

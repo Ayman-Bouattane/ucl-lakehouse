@@ -3,8 +3,9 @@
     data/bronze/<source>/<dataset>/ingest_date=.../<file>
       → /Volumes/<catalog>/ucl_bronze/landing/<source>/<dataset>/ingest_date=.../<file>
 
-Creates the schema and the managed volume on first run. Files already present with the same
-size are skipped, so re-runs only upload new partitions. Credentials come from the standard
+Creates the schema and the managed volume on first run. Files already in the volume with the
+same size and a modification time at least as new are skipped, so re-runs only upload new or
+regenerated files. Credentials come from the standard
 DATABRICKS_HOST / DATABRICKS_TOKEN environment variables (read by databricks-sdk).
 """
 
@@ -12,6 +13,8 @@ from __future__ import annotations
 
 import logging
 import os
+from email.utils import parsedate_to_datetime
+from pathlib import Path
 
 from databricks.sdk import WorkspaceClient
 from databricks.sdk.errors import NotFound, ResourceAlreadyExists
@@ -53,11 +56,19 @@ def ensure_volume(w: WorkspaceClient, catalog: str) -> None:
             pass
 
 
-def _remote_size(w: WorkspaceClient, path: str) -> int | None:
+def _is_current(w: WorkspaceClient, path: str, local: Path) -> bool:
+    """True if the volume already holds this file: same size and not older than the local copy.
+
+    Size alone is not enough: a regenerated file (e.g. a re-run model output) can have the
+    same size and different content.
+    """
     try:
-        return w.files.get_metadata(path).content_length
+        meta = w.files.get_metadata(path)
     except NotFound:
-        return None
+        return False
+    stat = local.stat()
+    remote_mtime = parsedate_to_datetime(meta.last_modified).timestamp() if meta.last_modified else 0
+    return meta.content_length == stat.st_size and remote_mtime >= stat.st_mtime
 
 
 def run() -> dict:
@@ -76,7 +87,7 @@ def run() -> dict:
             continue
         remote = f"{root}/{local.relative_to(BRONZE_DIR).as_posix()}"
         size = local.stat().st_size
-        if _remote_size(w, remote) == size:
+        if _is_current(w, remote, local):
             skipped += 1
             continue
         with open(local, "rb") as fh:

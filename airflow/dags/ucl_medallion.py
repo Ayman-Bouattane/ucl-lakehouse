@@ -7,7 +7,8 @@ ingest_bronze  each source lands raw records under data/bronze/ (one task per so
                skips partitions that are already complete)
 dbt            the whole dbt project rendered by Cosmos: one `dbt build` task per model/seed
                (model + its tests), grouped by folder, multi-parent tests as their own tasks
-ml             placeholders, replaced by the simulator and xG model on days 5-6
+ml             tournament simulator (walk-forward evaluation + Monte Carlo); xG model on day 6
+dbt_ml_outputs dbt models over the ML outputs (bronze source "ml_simulator" -> gold ml_sim__*)
 publish        placeholder for the read-only serving snapshot Superset reads (DuckDB only)
 """
 
@@ -109,34 +110,62 @@ def build_medallion_dag(dag_id: str, target: str, description: str):
             pool=pool,
         )
 
-        dbt = DbtTaskGroup(
-            group_id="dbt",
-            project_config=PROJECT_CONFIG,
-            profile_config=ProfileConfig(
-                profile_name="ucl_lakehouse",
-                target_name=target,
-                profiles_yml_filepath=f"{DBT_PROJECT_DIR}/profiles.yml",
-            ),
-            execution_config=EXECUTION_CONFIG,
-            render_config=RenderConfig(
-                load_method=LoadMode.DBT_LS,
-                select=["path:seeds", "path:models", "path:tests"],
-                test_behavior=TestBehavior.BUILD,
-                dbt_deps=False,  # packages are installed by airflow-init and the dbt_deps task
-                group_nodes_by_folder=True,
-                # Tests that read several models (e.g. season totals) become their own tasks
-                # and run only once all of their parent models are built.
-                should_detach_multiple_parents_tests=True,
-            ),
-            operator_args={"pool": pool, "install_deps": False},
-        )
+        def dbt_group(group_id: str, select: list[str], exclude: list[str] | None = None) -> DbtTaskGroup:
+            return DbtTaskGroup(
+                group_id=group_id,
+                project_config=PROJECT_CONFIG,
+                profile_config=ProfileConfig(
+                    profile_name="ucl_lakehouse",
+                    target_name=target,
+                    profiles_yml_filepath=f"{DBT_PROJECT_DIR}/profiles.yml",
+                ),
+                execution_config=EXECUTION_CONFIG,
+                render_config=RenderConfig(
+                    load_method=LoadMode.DBT_LS,
+                    select=select,
+                    exclude=exclude or [],
+                    test_behavior=TestBehavior.BUILD,
+                    dbt_deps=False,  # packages are installed by airflow-init and the dbt_deps task
+                    group_nodes_by_folder=True,
+                    # Tests that read several models (e.g. season totals) become their own tasks
+                    # and run only once all of their parent models are built.
+                    should_detach_multiple_parents_tests=True,
+                ),
+                operator_args={"pool": pool, "install_deps": False},
+            )
+
+        # Everything except the models that read ML outputs (those need the ML tasks first).
+        dbt = dbt_group("dbt", ["path:seeds", "path:models", "path:tests"], exclude=["tag:ml_output"])
 
         @task_group(group_id="ml")
         def ml():
-            EmptyOperator(task_id="tournament_simulator")
+            # The simulator reads gold from this DAG's target and writes its outputs to
+            # bronze (source "ml_simulator"). Pool: on DuckDB it must not overlap dbt writes.
+            @task(pool=pool, retries=1, execution_timeout=timedelta(minutes=30))
+            def tournament_simulator():
+                os.environ["UCL_TARGET"] = target
+                from ucl.ml import simulator
+
+                return simulator.run()
+
+            tournament_simulator()
             EmptyOperator(task_id="xg_model")
 
         tail = upstream >> dbt_deps >> dbt >> ml()
+
+        if on_databricks:
+
+            @task(**INGEST_DEFAULTS)
+            def sync_ml_outputs_to_databricks():
+                from ucl.common import databricks_sync
+
+                return databricks_sync.run()
+
+            tail = tail >> sync_ml_outputs_to_databricks()
+
+        # ML outputs re-enter the warehouse through bronze -> gold like any other source.
+        tail = tail >> dbt_group("dbt_ml_outputs", ["tag:ml_output"])
+
         if not on_databricks:
             tail >> EmptyOperator(task_id="publish_serving_snapshot")
 

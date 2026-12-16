@@ -63,6 +63,13 @@ models:
               arguments:
                 values: [true]
                 quote: false
+      - name: linescores_add_up
+        description: 90-minute goals + extra-time goals from the line scores must equal the final score.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [true]
+                quote: false
       - name: extra_time_flag_matches_openfootball
         description: >
           Known source gap: openfootball omits the a.e.t. marker for PSV-Juventus (2025-02-19)

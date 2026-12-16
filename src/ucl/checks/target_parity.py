@@ -26,6 +26,15 @@ CHECKS: dict[str, list[str]] = {
     "ml_xg__train_statsbomb": ["count(*)", "round(sum(provider_xg), 2)", "round(sum(angle_rad), 1)"],
     "ml_xg__test_wyscout": ["count(*)", "sum(case when is_goal then 1 else 0 end)"],
     "ml_xg__score_ucl": ["count(*)", "round(sum(distance_m), 1)"],
+    "fct_knockout_tie": ["count(*)", "sum(team_a_aggregate + team_b_aggregate)"],
+    # Simulator outputs: same gold input + same seed on both targets -> same numbers.
+    "ml_sim__evaluation": ["count(*)", "round(sum(log_loss), 4)"],
+    "ml_sim__round_probabilities": [
+        "count(*)",
+        "round(sum(case when team_key = 'paris-saint-germain' then p_champion end), 4)",
+        "round(sum(p_reach_sf * snapshot_order * coalesce(p_top8, 1)), 4)",
+    ],
+    "ml_sim__match_predictions": ["count(*)", "round(sum(p_home), 3)"],
 }
 
 

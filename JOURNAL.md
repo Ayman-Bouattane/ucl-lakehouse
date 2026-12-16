@@ -9,9 +9,9 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 
 | | |
 |---|---|
-| **Phase** | Day 4 done: gold star schema + xG feature tables; the full pipeline runs on DuckDB **and** Databricks with identical results |
+| **Phase** | Day 5 done: tournament simulator evaluated, simulated and served as gold tables on both targets |
 | **Last updated** | 2026-12-16 |
-| **Next step** | Day 5: tournament simulator (Dixon-Coles + UEFA-coefficient prior + Monte Carlo), scored as a match predictor |
+| **Next step** | Day 6: xG model (train StatsBomb → test Wyscout → score 4,571 UCL shots), MLflow, back into gold |
 | **Waiting on you** | Register at statsbomb.com/resource-centre (their licence asks for it) |
 
 ---
@@ -48,6 +48,10 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 | 2026-12-16 | Prod bronze | On Databricks, bronze models are **Delta tables** loaded with `read_files` from the UC volume (`/Volumes/workspace/ucl_bronze/landing`); on DuckDB they stay views | A real lakehouse bronze layer in prod, cheap views locally |
 | 2026-12-16 | Two DAGs, one factory | `build_medallion_dag(dag_id, target)` creates `ucl_medallion` (DuckDB, 1-slot pool, publish step) and `ucl_medallion_databricks` (adds `sync_bronze_to_databricks`, 4 tasks at a time) | Same code path for both targets; Free Edition has one small warehouse |
 | 2026-12-16 | Parity check | `ucl.checks.target_parity` runs the same aggregates on both engines (`make parity`) | Proves the cross-database macros give identical results |
+| 2026-12-16 | Simulator model | Dixon-Coles on **90-minute** scores; team strength = β·(standardised log UEFA coefficient) + residual with ridge penalty λ. λ chosen from {0.5…16} on league MD2-8; knockouts held out. Selected: **λ = 4** | The coefficient prior carries early-season information; shrinkage stops 8 matches over-fitting; extra time is a different game |
+| 2026-12-16 | Evaluation design | Walk-forward per round (17 rounds), every model refitted on earlier rounds only; scored with log loss, RPS and Brier against 3 baselines (coefficient only, Dixon-Coles without prior, home/draw/away base rates) | No look-ahead; a held-out window the tuning never touched |
+| 2026-12-16 | Monte Carlo | 10,000 sims × 6 snapshots; scores sampled from the full Dixon-Coles grid (keeps the low-score correction); ET = rates/3 then 50/50 penalties; higher league seed hosts the 2nd leg; final at a neutral venue. Knockout snapshots use the real bracket recovered from `fct_knockout_tie`; pre-season uses the UEFA seeding pairs with random draws | Realistic tie mechanics without hand-coding the 2024/25 draw |
+| 2026-12-16 | ML outputs → bronze | The simulator writes to bronze source `ml_simulator`; dbt exposes `ml_sim__*` gold tables (tag `ml_output`, built by a second Cosmos group after the ML task). Logged to MLflow experiment `ucl-tournament-simulator` | Model outputs get the same lineage, sync, tests and parity check as any source |
 | 2026-12-16 | StatsBomb ingestion | Stream the ~12 GB of event files one match at a time, keep only shot events in bronze, never store or commit the full events | Licence §1.2.1 forbids redistributing the data; shots are all the xG model needs |
 
 ### Data sources
@@ -75,7 +79,7 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 - [x] **Day 2:** bronze ingestion (ESPN, openfootball, StatsBomb shots, UEFA coefficients, Wyscout) as Airflow tasks
 - [x] **Day 3:** silver models (typing, deduplication, team crosswalk, reconciliation, three shot sources in one pitch frame) + dbt tests, run from Airflow via Cosmos
 - [x] **Day 4:** gold star schema (fct_match, fct_shot, fct_player_match, dims) + Databricks prod target
-- [ ] **Day 5:** tournament simulator (Dixon-Coles with a UEFA-coefficient prior + Monte Carlo of league phase and knockouts), scored as a match predictor (log loss / RPS vs a coefficient-only baseline)
+- [x] **Day 5:** tournament simulator (Dixon-Coles with a UEFA-coefficient prior + Monte Carlo of league phase and knockouts), scored as a match predictor (log loss / RPS vs a coefficient-only baseline)
 - [ ] **Day 6:** xG model (logistic baseline → calibrated gradient boosting, trained on StatsBomb, tested on Wyscout, tracked in MLflow), then applied to the 4,758 UCL 2024/25 shots from ESPN commentary
 - [ ] **Day 7:** Superset dashboards, GitHub Actions CI (`dbt build` on DuckDB), README with architecture diagram and screenshots, archive the old repo
 
@@ -201,6 +205,31 @@ Re-runnable script: `src/ucl/checks/source_checks.py` (`docker compose run --rm 
   - `ucl_medallion` run `day4_0600`: **64/64 success in 5 min 16 s**.
   - `ucl_medallion_databricks` run `day4_0600` **failed** at `sync_bronze_to_databricks`: on a re-run, Unity Catalog answers "schema already exists" with a plain `BadRequest`, not `ResourceAlreadyExists`. **Fix:** look up the schema/volume before creating. Re-run `day4_dbx_retry`: **64/64 success in 3 min 42 s**.
 - **Makefile:** `TARGET=dev|prod` for dbt commands, plus `trigger-databricks`, `sync-bronze`, `parity`, `source-checks`.
+
+### 2026-12-16 · Day 5: tournament simulator
+
+- **Data for the model:**
+  - `slv_espn__linescores`: goals per period from ESPN's match header (all 189), giving exact **half-time and 90-minute scores**. This also settles the openfootball extra-time gap at the source (e.g. PSV-Juventus 2-1 after 90', 3-1 a.e.t.). New test: line scores add up to the final score.
+  - `fct_match` gains `round_name`, `round_key` (17 walk-forward rounds), 90-minute scores and `result_90`.
+  - New `fct_knockout_tie` (23 ties: 8/8/4/2/1) with aggregate and winner. ESPN sets `advance` only when there is a next round, so the **final's winner came out null** → winner falls back to aggregate, then the shoot-out. Test: complete bracket, 2 legs per tie, PSG champions.
+- **Code:** `ucl/ml/dixon_coles.py` (model), `ucl/ml/simulator.py` (walk-forward, Monte Carlo, MLflow, bronze output), `ucl/common/warehouse.py` (reads gold from DuckDB or Databricks). 6 new unit tests (14 total): parameter recovery on synthetic data, probabilities, scoring rules, tie mechanics.
+- **Evaluation** (lower is better):
+
+| Model | League MD2-8 log loss (tuning, 126) | Knockout log loss (hold-out, 45) | Knockout RPS |
+|---|---|---|---|
+| **DC + coefficient prior, λ = 4 (selected)** | **0.889** | **1.042** | **0.228** |
+| DC without prior | 0.945 | 1.059 | 0.229 |
+| Coefficient only | 0.940 | 1.062 | 0.241 |
+| Base rates | 0.965 | 1.090 | 0.247 |
+
+  The selected model beats every baseline on the hold-out it never saw (λ = 8 is marginally better there: 1.040). Knockouts are harder for every model (closer teams, more draws). A dbt test now fails if the selected model ever loses to the base-rate baseline.
+- **Monte Carlo (10,000 sims per snapshot): PSG's title probability:** pre-season **8.2%** (favourites: Man City 14.9%, Bayern 14.4%, Real Madrid 13.3%) → after league phase **2.1%** (15th, into the play-offs, Liverpool next in the real bracket) → before R16 **8.9%** (Liverpool favourites at 19.2%) → before QF **16.6%** → before SF **17.2%** → before final **53.8%**. Every snapshot sums to exactly 16 / 8 / 4 / 2 / 1 teams per round (dbt test).
+- **Pipelines:** ML task + `dbt_ml_outputs` group added to both DAGs (78 / 79 tasks). Run `day5_sim`: DuckDB **success in 9 min 40 s**, Databricks **success in 7 min 52 s**.
+- **Bugs found by the parity check (and fixed):**
+  1. PSG's title odds differed slightly between engines (1.061 vs 1.058 summed over snapshots): `fct_knockout_tie` was read **without ORDER BY**, so the two engines returned rows in different orders and the same seed consumed random draws differently. → explicit ordering; parity back to 0 mismatches (now 34 checks incl. simulator outputs).
+  2. The bronze sync compared **file size only**, so a regenerated same-size file (the re-run evaluation output) was silently skipped. → also compare modification time.
+- **Final verification after the fixes** (run `day5_final`): DuckDB **78/78 in 10 min 0 s**, Databricks **79/79 in 7 min 23 s**, parity **34/34 identical**.
+- **Known simplifications** (documented in the code): shoot-outs are 50/50; the pre-season run borrows the 5 global parameters (scoring level, home advantage, ρ, coefficient effects) from the league-phase fit; league tiebreakers are points → GD → GF → lots; both DAGs write simulator output to the same local bronze partition (results are identical by design).
 
 ---
 

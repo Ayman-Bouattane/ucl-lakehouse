@@ -1,0 +1,46 @@
+version: 2
+
+models:
+  - name: ml_sim__round_probabilities
+    description: Monte Carlo probability of reaching each round, per team and season snapshot.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [snapshot, team_key]
+    columns:
+      - name: team_key
+        data_tests:
+          - relationships:
+              arguments: {to: ref('dim_team'), field: team_key}
+      - name: p_champion
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+      - name: snapshot_order
+        data_tests: [not_null]
+
+  - name: ml_sim__team_ratings
+    description: Fitted team attack / defence ratings per snapshot.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [snapshot, team_key]
+
+  - name: ml_sim__match_predictions
+    description: Walk-forward 1X2 predictions (90 minutes) for every model.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [match_id, model]
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "abs(p_home + p_draw + p_away - 1) < 0.001"
+    columns:
+      - name: match_id
+        data_tests:
+          - relationships:
+              arguments: {to: ref('fct_match'), field: match_id}
+
+  - name: ml_sim__evaluation
+    description: Forecast scores per model and evaluation window.
