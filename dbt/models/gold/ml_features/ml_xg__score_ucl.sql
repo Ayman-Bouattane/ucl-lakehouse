@@ -1,6 +1,7 @@
 -- Shots to score: UCL 2024/25 (ESPN commentary), shoot-outs and shots without location excluded.
 select
     shot_id,
+    match_id,
     'espn' as source,
     'UEFA Champions League' as competition_name,
     '2024/2025' as season_name,

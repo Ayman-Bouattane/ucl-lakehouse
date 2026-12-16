@@ -44,3 +44,60 @@ models:
 
   - name: ml_sim__evaluation
     description: Forecast scores per model and evaluation window.
+
+  - name: ml_xg__shot_predictions
+    description: UCL 2024/25 shots with expected goals from the selected xG model.
+    columns:
+      - name: shot_id
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments: {to: ref('fct_shot'), field: shot_id}
+      - name: xg
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}
+
+  - name: ml_xg__team_match
+    description: Expected goals for and against per team per match.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [match_id, team_key]
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "not has_shot_data or (xg >= np_xg and xg_against >= np_xg_against)"
+
+  - name: ml_xg__player_season
+    description: Season goals against expected goals per player.
+    columns:
+      - name: player_id
+        data_tests: [unique, not_null]
+
+  - name: ml_xg__evaluation
+    description: xG model scores per model and evaluation set.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [model, dataset]
+
+  - name: ml_xg__calibration
+    description: Reliability-curve bins per model and evaluation set.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [model, dataset, bin]
+
+  - name: ml_xg__pitch_grid
+    description: xG map of the attacking half (1 m cells), foot and header.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [x_m, y_m, is_header]
+    columns:
+      - name: xg
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments: {min_value: 0, max_value: 1}

@@ -2,6 +2,7 @@
 -- provider_xg = StatsBomb's own xG, the benchmark our model is compared against.
 select
     shot_id,
+    match_id,
     'statsbomb' as source,
     competition_name,
     season_name,

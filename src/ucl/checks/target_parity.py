@@ -35,6 +35,11 @@ CHECKS: dict[str, list[str]] = {
         "round(sum(p_reach_sf * snapshot_order * coalesce(p_top8, 1)), 4)",
     ],
     "ml_sim__match_predictions": ["count(*)", "round(sum(p_home), 3)"],
+    # xG model outputs: same training data (ordered) + same seed -> same model on both targets.
+    "ml_xg__shot_predictions": ["count(*)", "round(sum(xg), 2)", "round(sum(xg_logistic), 2)"],
+    "ml_xg__evaluation": ["count(*)", "round(sum(log_loss), 4)", "round(sum(roc_auc), 4)"],
+    "ml_xg__team_match": ["count(*)", "round(sum(xg), 2)", "sum(case when has_shot_data then 1 else 0 end)"],
+    "ml_xg__pitch_grid": ["count(*)", "round(sum(xg), 2)"],
 }
 
 

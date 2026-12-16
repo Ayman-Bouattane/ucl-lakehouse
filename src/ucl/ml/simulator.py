@@ -22,9 +22,9 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from ucl.common.bronze import BronzePartition
 from ucl.common.warehouse import read_sql, target
 from ucl.ml.dixon_coles import MAX_GOALS, DixonColes, standardised_log_coefficient
+from ucl.ml.outputs import write_to_bronze
 
 log = logging.getLogger(__name__)
 
@@ -376,19 +376,6 @@ def simulate_snapshot(data: SeasonData, name: str, from_stage: str, fit_stages, 
 # ---------------------------------------------------------------- orchestration
 
 
-def _records(df: pd.DataFrame) -> list[dict]:
-    """DataFrame rows as JSON-safe dicts (numpy scalars -> Python, NaN -> None)."""
-
-    def clean(v):
-        if isinstance(v, (list, tuple)):
-            return list(v)
-        if v is None or (isinstance(v, float) and np.isnan(v)):
-            return None
-        return v.item() if hasattr(v, "item") else v
-
-    return [{k: clean(v) for k, v in r.items()} for r in df.to_dict(orient="records")]
-
-
 def run(n_sims: int = N_SIMS) -> dict:
     data = load_data()
     rng = np.random.default_rng(SEED)
@@ -410,11 +397,8 @@ def run(n_sims: int = N_SIMS) -> dict:
                 "ridge_grid": list(RIDGE_GRID), "mlflow_run_id": None}  # fmt: skip
     run_info["mlflow_run_id"] = _log_mlflow(preds, metrics, probs, ratings, run_info)
 
-    for dataset, df in (("match_predictions", preds), ("evaluation", metrics), ("round_probabilities", probs),
-                        ("team_ratings", ratings), ("run_info", pd.DataFrame([run_info]))):  # fmt: skip
-        part = BronzePartition("ml_simulator", dataset)
-        n = part.write_records(dataset, _records(df), source_url=f"mlflow:{run_info['mlflow_run_id']}")
-        part.mark_complete(records=n, **{k: v for k, v in run_info.items() if k != "ridge_grid"})
+    write_to_bronze("ml_simulator", {"match_predictions": preds, "evaluation": metrics, "round_probabilities": probs,
+                                     "team_ratings": ratings, "run_info": pd.DataFrame([run_info])}, run_info)  # fmt: skip
     return run_info
 
 

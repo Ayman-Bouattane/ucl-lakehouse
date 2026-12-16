@@ -95,6 +95,7 @@ A star schema for analytics plus feature tables for the xG model (`dbt/models/go
 | `fct_player_match` | player × match squad: starter / sub, goals, assists, shots, cards, saves |
 | `fct_shot` | UCL shot: team, player, situation, body part, outcome, x / y, distance, angle |
 | `ml_xg__train_statsbomb` / `ml_xg__test_wyscout` / `ml_xg__score_ucl` | one shared feature schema for training, testing and scoring the xG model |
+| `ml_sim__*`, `ml_xg__*` (in `ml_outputs/`) | model outputs: title odds, match predictions, shot xG, team / player xG, evaluation, calibration, xG map |
 
 Known truths are tested in gold (144 league-phase matches, 618 goals, Liverpool top on 21 points).
 
@@ -106,6 +107,16 @@ Known truths are tested in gold (144 league-phase matches, 618 goals, Liverpool 
 - **Monte Carlo:** 10,000 tournaments from six points in the season, with real two-legged tie mechanics and the actual bracket. PSG's title chances went 8.2% pre-season → 2.1% after finishing 15th in the league phase → 53.8% before the final.
 - **Outputs:** written to bronze, exposed as `ml_sim__*` gold tables by dbt, and logged to MLflow.
 
+## xG model
+
+`src/ucl/ml/xg_model.py` trains an expected-goals model on 66,578 StatsBomb shots, tests it on 45,869 Wyscout shots, and scores the 4,571 UCL 2024/25 shots that ESPN logs with a location.
+
+- **Features:** distance, angle, header, penalty, the only fields all three providers record reliably. ESPN's situation tags turned out to be written mostly on goals, which would leak the outcome.
+- **One pitch frame:** each provider's grid (Opta for ESPN, Wyscout, StatsBomb) is mapped onto a real 105 × 68 m pitch through its landmarks (posts, six-yard box, penalty spot, box). A straight rescale made the Opta goal 6.5 m wide and cut UCL xG by 20%.
+- **Model:** gradient boosting, monotone in distance and angle, isotonically calibrated. Selected over logistic regression and a base rate by 5-fold cross-validation grouped by match.
+- **Results:** log loss 0.283 on StatsBomb (base rate 0.331; StatsBomb's own xG, which also sees the defenders, 0.264). Ranking transfers to Wyscout and UCL 2024/25 (AUC 0.785–0.787), and UCL 2024/25 sums to 575 xG for 587 goals.
+- **Outputs:** shot, team-match and player-season xG, calibration curves and an xG map, as `ml_xg__*` gold tables; logged to MLflow.
+
 ## Two targets, identical results
 
 | | Dev | Prod |
@@ -115,12 +126,12 @@ Known truths are tested in gold (144 league-phase matches, 618 goals, Liverpool 
 | Airflow DAG | `ucl_medallion` | `ucl_medallion_databricks` (adds `sync_bronze_to_databricks`) |
 | Command | `make dbt-build` | `make dbt-build TARGET=prod` |
 
-`make parity` runs the same aggregates on both engines and compares them. Current result: 34/34 identical, including row counts, goals, attendance, xG sums, shot distances and the simulator's outputs (same seed, same numbers).
+`make parity` runs the same aggregates on both engines and compares them. Current result: 46/46 identical, including row counts, goals, attendance, shot distances and both models' outputs (same data, same seed, same numbers).
 
 ## Repository layout
 
 ```
-airflow/dags/     Airflow DAGs (ucl_medallion)
+airflow/dags/     Airflow DAGs (ucl_medallion, ucl_medallion_databricks)
 dbt/              dbt project: models/{bronze,silver,gold}, two targets in profiles.yml
 src/ucl/          Python package: ingestion (one module per source), checks, ML, shared helpers
 tests/            pytest suite and small licensed fixtures

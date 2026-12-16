@@ -1,6 +1,6 @@
 -- Wyscout public dataset shots (xG transfer test), incl. direct free kicks and penalties.
--- Wyscout positions are percentages of the pitch, attacking towards x = 100, so the
--- conversion to the shared 105 x 68 m frame is a straight rescale.
+-- Wyscout positions are on a 100 x 100 grid, attacking towards x = 100; converted to the
+-- shared 105 x 68 m frame through pitch landmarks (macros/pitch_frame.sql).
 -- Tags (see brz_wyscout__tags): 101 goal, 401 left foot, 402 right foot, 403 head/body,
 -- 1901 counter attack, 2101 blocked, 1801 accurate. Licence: CC BY 4.0 (Pappalardo et al., 2019).
 with shots as (
@@ -71,8 +71,8 @@ select
     f.is_on_target,
     {{ json_dbl('s.p', '$.positions[0].x') }} as wy_x,
     {{ json_dbl('s.p', '$.positions[0].y') }} as wy_y,
-    {{ json_dbl('s.p', '$.positions[0].x') }} * 1.05 as x_m,
-    {{ json_dbl('s.p', '$.positions[0].y') }} * 0.68 as y_m
+    {{ pitch_x_m(json_dbl('s.p', '$.positions[0].x'), 'wyscout') }} as x_m,
+    {{ pitch_y_m(json_dbl('s.p', '$.positions[0].y'), 'wyscout') }} as y_m
 from shots as s
 left join tag_flags as f on f.shot_id = {{ json_str('s.p', '$.id') }}
 left join matches as m on m.match_id = {{ json_str('s.p', '$.matchId') }}

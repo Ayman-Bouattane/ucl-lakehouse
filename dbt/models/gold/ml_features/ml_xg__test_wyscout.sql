@@ -3,6 +3,7 @@
 -- an assist, so those fall back to open_play / null: a known feature gap of this test set.
 select
     shot_id,
+    match_id,
     'wyscout' as source,
     competition_name,
     '2017/2018' as season_name,

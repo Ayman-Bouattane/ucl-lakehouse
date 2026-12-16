@@ -1,6 +1,6 @@
 -- StatsBomb Open Data shots (xG training set), with competition context.
--- StatsBomb pitch is 120 x 80 yards-ish units, attacking left to right, so the
--- conversion to the shared 105 x 68 m frame is a straight rescale.
+-- StatsBomb pitch is 120 x 80 yard units, attacking left to right; converted to the shared
+-- 105 x 68 m frame through pitch landmarks (macros/pitch_frame.sql).
 -- Licence: StatsBomb Public Data User Agreement (research use, no redistribution, logo required).
 with shots as (
     select payload as p from {{ ref('brz_statsbomb__shots') }}
@@ -60,10 +60,10 @@ select
     {{ json_str('s.p', '$.shot.key_pass_id') }} is not null as is_assisted,
     {{ json_dbl('s.p', '$.location[0]') }} as sb_x,
     {{ json_dbl('s.p', '$.location[1]') }} as sb_y,
-    -- Clamped to the pitch: shots taken directly from a corner are logged up to 0.5 units
-    -- past the goal line (6 shots).
-    least(greatest({{ json_dbl('s.p', '$.location[0]') }}, 0), 120) * 105.0 / 120.0 as x_m,
-    least(greatest({{ json_dbl('s.p', '$.location[1]') }}, 0), 80) * 68.0 / 80.0 as y_m,
+    -- Clamped to the pitch by the macro: shots taken directly from a corner are logged up to
+    -- 0.5 units past the goal line (6 shots).
+    {{ pitch_x_m(json_dbl('s.p', '$.location[0]'), 'statsbomb') }} as x_m,
+    {{ pitch_y_m(json_dbl('s.p', '$.location[1]'), 'statsbomb') }} as y_m,
     {{ json_dbl('s.p', '$.shot.statsbomb_xg') }} as statsbomb_xg
 from shots as s
 left join matches as m on m.match_id = {{ json_str('s.p', '$.match_id') }}

@@ -9,9 +9,9 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 
 | | |
 |---|---|
-| **Phase** | Day 5 done: tournament simulator evaluated, simulated and served as gold tables on both targets |
+| **Phase** | Day 6 done: xG model trained, tested on another provider, applied to every UCL 2024/25 shot, served as gold tables on both targets |
 | **Last updated** | 2026-12-16 |
-| **Next step** | Day 6: xG model (train StatsBomb → test Wyscout → score 4,571 UCL shots), MLflow, back into gold |
+| **Next step** | Day 7: Superset dashboards on gold, GitHub Actions CI, README screenshots, repo housekeeping |
 | **Waiting on you** | Register at statsbomb.com/resource-centre (their licence asks for it) |
 
 ---
@@ -40,7 +40,7 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 | 2026-12-16 | Ingestion contracts | Each ingester raises if the source breaks its contract (ESPN ≠ 189 matches or missing lineups, openfootball ≠ 189, coefficients ≠ 36 across 4 pots, Wyscout ≠ 7 competitions or MD5 mismatch) | Fail loudly at the door instead of loading bad data downstream |
 | 2026-12-16 | Text sources | openfootball (Football.TXT) and Wikipedia (wikitext) are parsed mechanically in Python at ingestion, with the raw file kept next to the parsed records; the Wikipedia revision ID is pinned | SQL can't parse these formats; keeping the raw file and revision makes the numbers reproducible |
 | 2026-12-16 | **UCL 2024/25 shots: ESPN commentary** | Parse every shot from ESPN's match commentary (already in bronze): coordinates + body part / situation / assist type from the fixed commentary template. The xG model is applied to UCL 2024/25 again, so this **comes back off the roadmap** | 4,758 shots with location in 188/189 matches (95.9% of ESPN box-score shots), from a source we already use with no scraping |
-| 2026-12-16 | Shared pitch frame | All shot sources converted to one 105 × 68 m frame, attacked goal at x = 105: StatsBomb ×105/120 and ×68/80, Wyscout ×1.05 and ×0.68, ESPN `105 − field_x·52.5` (ESPN's x is a share of *half* the pitch) | Lets one xG model train on StatsBomb and score Wyscout and ESPN shots. Enforced by a test anchored on the penalty spot (94 m) |
+| 2026-12-16 | Shared pitch frame | All shot sources converted to one 105 × 68 m frame, attacked goal at x = 105. ~~Straight rescale~~ → **piecewise-linear mapping between pitch landmarks** (goal line, six-yard line, penalty spot, box edge, halfway; posts, six-yard and box sides) per provider, in `macros/pitch_frame.sql` (changed on day 6) | Lets one xG model train on StatsBomb and score Wyscout and ESPN shots. Provider grids aren't proportional to metres (see day 6). Enforced by a test anchored on the penalty spot (94 m, now within 1 m) |
 | 2026-12-16 | Team crosswalk | Hand-checked seed `team_crosswalk.csv`: our `team_key` ↔ ESPN id ↔ openfootball name ↔ Wikipedia name, with our own unique `team_code` | Names differ across every source; ESPN even gives Benfica and Slovan Bratislava the same abbreviation (SLB) |
 | 2026-12-16 | Cross-database dbt | Engine-specific SQL lives only in `macros/cross_db.sql` (`bronze_files`, `json_str`, `json_unnest`, `iso_to_utc`, …) via `adapter.dispatch`; models use only portable SQL | The same models must build on DuckDB and Databricks |
 | 2026-12-16 | dbt in Airflow | Cosmos `DbtTaskGroup`, `dbt ls` rendering, one `dbt build` task per model grouped by folder, multi-parent tests detached into their own tasks, every dbt task in a 1-slot `duckdb_writer` pool; `dbt deps` runs in airflow-init and as the first task | Model-level retries and lineage in the Airflow UI; DuckDB has one writer per file |
@@ -52,6 +52,8 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 | 2026-12-16 | Evaluation design | Walk-forward per round (17 rounds), every model refitted on earlier rounds only; scored with log loss, RPS and Brier against 3 baselines (coefficient only, Dixon-Coles without prior, home/draw/away base rates) | No look-ahead; a held-out window the tuning never touched |
 | 2026-12-16 | Monte Carlo | 10,000 sims × 6 snapshots; scores sampled from the full Dixon-Coles grid (keeps the low-score correction); ET = rates/3 then 50/50 penalties; higher league seed hosts the 2nd leg; final at a neutral venue. Knockout snapshots use the real bracket recovered from `fct_knockout_tie`; pre-season uses the UEFA seeding pairs with random draws | Realistic tie mechanics without hand-coding the 2024/25 draw |
 | 2026-12-16 | ML outputs → bronze | The simulator writes to bronze source `ml_simulator`; dbt exposes `ml_sim__*` gold tables (tag `ml_output`, built by a second Cosmos group after the ML task). Logged to MLflow experiment `ucl-tournament-simulator` | Model outputs get the same lineage, sync, tests and parity check as any source |
+| 2026-12-16 | xG features | Model features = **distance, angle, header, penalty** only, the fields all three sources record reliably. Situation and assisted kept as a StatsBomb-only ablation | ESPN writes situation tags mostly on goals (73% of its tagged direct free kicks are goals vs 7% in StatsBomb), so they'd leak the outcome |
+| 2026-12-16 | xG model | Candidates base rate / logistic / **gradient boosting** (`HistGradientBoosting`, monotone in distance and angle, isotonic calibration); selected by 5-fold CV **grouped by match** on StatsBomb. The fitted model is tested on Wyscout and scored on UCL 2024/25. MLflow experiment `ucl-xg-model`; outputs to bronze source `ml_xg` → `ml_xg__*` gold tables | Grouped CV keeps shots from one match on one side; two out-of-provider test sets show whether it transfers |
 | 2026-12-16 | StatsBomb ingestion | Stream the ~12 GB of event files one match at a time, keep only shot events in bronze, never store or commit the full events | Licence §1.2.1 forbids redistributing the data; shots are all the xG model needs |
 
 ### Data sources
@@ -80,7 +82,7 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 - [x] **Day 3:** silver models (typing, deduplication, team crosswalk, reconciliation, three shot sources in one pitch frame) + dbt tests, run from Airflow via Cosmos
 - [x] **Day 4:** gold star schema (fct_match, fct_shot, fct_player_match, dims) + Databricks prod target
 - [x] **Day 5:** tournament simulator (Dixon-Coles with a UEFA-coefficient prior + Monte Carlo of league phase and knockouts), scored as a match predictor (log loss / RPS vs a coefficient-only baseline)
-- [ ] **Day 6:** xG model (logistic baseline → calibrated gradient boosting, trained on StatsBomb, tested on Wyscout, tracked in MLflow), then applied to the 4,758 UCL 2024/25 shots from ESPN commentary
+- [x] **Day 6:** xG model (logistic baseline → calibrated gradient boosting, trained on StatsBomb, tested on Wyscout, tracked in MLflow), then applied to the 4,571 UCL 2024/25 shots with a location from ESPN commentary
 - [ ] **Day 7:** Superset dashboards, GitHub Actions CI (`dbt build` on DuckDB), README with architecture diagram and screenshots, archive the old repo
 
 **Roadmap (after the week):** gradient-boosted match outcome model with SHAP; player similarity and roles (UMAP + GMM/HDBSCAN); full event data if a legitimate source appears.
@@ -231,11 +233,43 @@ Re-runnable script: `src/ucl/checks/source_checks.py` (`docker compose run --rm 
 - **Final verification after the fixes** (run `day5_final`): DuckDB **78/78 in 10 min 0 s**, Databricks **79/79 in 7 min 23 s**, parity **34/34 identical**.
 - **Known simplifications** (documented in the code): shoot-outs are 50/50; the pre-season run borrows the 5 global parameters (scoring level, home advantage, ρ, coefficient effects) from the league-phase fit; league tiebreakers are points → GD → GF → lots; both DAGs write simulator output to the same local bronze partition (results are identical by design).
 
+### 2026-12-16 · Day 6: xG model
+
+- **Two data problems found before modelling, both fixed:**
+  1. **ESPN situation tags leak the outcome.** Of the shots ESPN tags "from a direct free kick", 11 of 15 are goals (73%; StatsBomb: 7%); "fast break" 41% (StatsBomb 16%), "set piece" 21% (10%). The commentary writes the situation mostly when the shot is a goal, so a model using it would read the result off the label. → The model uses only **distance, angle, header and penalty**; header and penalty come from the play type, and all 70 `Goal - Header` plays are tagged as headers.
+  2. **ESPN coordinates are Opta's, and Opta's grid isn't in metres.** The first scoring run gave UCL 2024/25 **468 xG for 587 goals (0.80)**. ESPN's data shows Opta's landmarks exactly: every penalty at x = 88.5, "outside the box" stops at 83, "centre of the box" at 94.2, "left side of the six yard box" between y = 37 and 45. A straight rescale put penalties 11.9 m out and made the goal 6.5 m wide. → `macros/pitch_frame.sql` maps each provider's landmarks (from mplsoccer's `opta_dims` / `wyscout_dims` / `statsbomb_dims`) onto the real pitch, piecewise-linearly, for all three sources. UCL 2024/25 now sums to **574.5 xG for 587 goals (0.98)**. The pitch-frame test is tightened from 2 m to 1 m.
+- **Also:** `match_id` added to the three feature tables (for grouped cross-validation); `ucl/ml/outputs.py` now holds the bronze writer both models share; the bronze ML folder is renamed `bronze/ml`, because Cosmos groups tasks by the folder's last name and `ml_outputs` existed in bronze and gold.
+- **Evaluation** (log loss, lower is better; xG ÷ goals should be ≈ 1):
+
+| Set | Model | Shots | Log loss | AUC | ECE | xG ÷ goals |
+|---|---|---|---|---|---|---|
+| StatsBomb, 5-fold CV by match | base rate | 66,578 | 0.3305 | 0.531 | 0.005 | 1.00 |
+| | logistic | | 0.2837 | 0.786 | 0.008 | 1.00 |
+| | **gbm (selected)** | | **0.2828** | **0.787** | **0.001** | **1.00** |
+| | gbm + situation + assisted (ablation) | | 0.2798 | 0.794 | 0.002 | 1.00 |
+| | StatsBomb's own xG | | 0.2642 | 0.823 | 0.010 | 0.94 |
+| Wyscout 2017/18 (transfer) | logistic | 45,869 | 0.2868 | 0.785 | 0.009 | 0.92 |
+| | gbm | | 0.2881 | 0.785 | 0.010 | 0.91 |
+| UCL 2024/25 (ESPN) | base rate | 4,571 | 0.3704 | 0.541 | 0.017 | 0.87 |
+| | gbm | | 0.3110 | 0.786 | 0.016 | 0.98 |
+
+  - Location + header + penalty gets most of the way: situation and assist add only 0.003 log loss. StatsBomb's own xG is better (0.264), since it also sees the goalkeeper and defenders (freeze frames), which no other source here has.
+  - **Ranking transfers** to both other providers (AUC 0.785–0.786, same as in-domain). The **level** is 8–9% low on Wyscout, most likely provider-specific shot locations; on UCL 2024/25 it's within 2%.
+  - UCL 2024/25 converted 12.8% of shots vs 10.9% in the training data, and the model explains most of that by where the shots were taken (base rate 0.87 → model 0.98).
+- **Gold:** `ml_xg__shot_predictions` (every UCL shot with xG), `ml_xg__team_match` (xG for/against), `ml_xg__player_season` (goals vs xG), `ml_xg__evaluation`, `ml_xg__calibration` (reliability curves), `ml_xg__pitch_grid` (xG map, 1 m cells, foot and header). New test `assert_xg_model_quality`: the selected model beats the base rate and its total xG is within 15% of goals on every set (the 0.80 bug would have failed it).
+  - Three matches have no xG: Feyenoord v Inter (no commentary), PSV v Brest and Shakhtar v Bayern (2024-12-10, shots logged without locations). Flagged with `has_shot_data`, xG null rather than 0.
+  - Raphinha: 13 non-penalty goals from 5.0 non-penalty xG, the biggest overperformance of the season. The final: PSG 2.4 xG, Inter 0.7.
+- **Code:** `ucl/ml/xg_model.py`, 8 new unit tests (22 total): portable features, out-of-fold models beat the base rate and are calibrated in total, monotone in distance, clipped probabilities, calibration bins, xG map, JSON-safe output records.
+- **Pipelines:** `xg_model` task replaces the placeholder in both DAGs (90 / 91 tasks). Run `day6_xg`: both green, but parity **2 mismatches** in `ml_xg__evaluation` (cross-validated log loss 3.341 vs 3.340, AUC 7.944 vs 7.948), with every shot's xG identical.
+- **Bug found by the parity check (and fixed):** `read_sql` on Databricks guessed column types from the values, so StatsBomb's `match_id` (a STRING of digits) came back as integers there and as text from DuckDB. `GroupKFold` orders the groups, so the two targets built **different cross-validation folds**. → Columns are now converted by the SQL type the API reports (numbers, booleans; strings stay strings). New unit test with a fake Databricks client.
+- **Final verification** (run `day6_final`): DuckDB **90/90 in 10 min 8 s**, Databricks **91/91 in 9 min 9 s**, parity **46/46 identical** across 18 tables, including both models' outputs.
+
 ---
 
 ## Open questions and risks
 
 - **StatsBomb registration:** the licence asks users to register (name + email) at statsbomb.com/resource-centre. Only you can do that.
 - **Coefficient prior is a 5-year measure:** it underrates newly strong clubs (e.g. Brest) and overrates fading ones. The simulator shrinks toward it rather than fixing it, and the evaluation will show how much it matters.
-- **ESPN commentary is unofficial and text-based:** a template change would break the parsing. The accepted-values tests on body part / situation / outcome and the coverage test would catch it.
+- **ESPN commentary is unofficial and text-based:** a template change would break the parsing. The accepted-values tests on body part / situation / outcome and the coverage test would catch it. Its situation tags are outcome-dependent (day 6), so they're displayed but never used as model features.
+- **xG level on Wyscout is 8–9% low:** ranking transfers, the level doesn't fully. Likely provider-specific shot locations; not investigated further this week.
 - **Databricks Free Edition limits:** serverless-only compute with usage quotas; check that dbt runs fit before relying on it daily.

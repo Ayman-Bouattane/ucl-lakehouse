@@ -4,6 +4,8 @@ version: 2
 x-shared-columns: &shared_columns
   - name: shot_id
     data_tests: [unique, not_null]
+  - name: match_id  # grouping key for cross-validation (shots of one match stay together)
+    data_tests: [not_null]
   - name: is_goal
     data_tests: [not_null]
   - name: distance_m

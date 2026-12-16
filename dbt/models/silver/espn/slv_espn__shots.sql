@@ -2,9 +2,10 @@
 -- The commentary follows a fixed template ("Attempt missed. X (Team) right footed shot from
 -- the centre of the box ... Assisted by Y with a cross following a corner."), so body part,
 -- situation and assist type are parsed from it with portable LIKE patterns.
--- Coordinates (Opta-style, checked against penalties and the "six yard box" / "outside the box"
--- wording): field_x = distance from the attacked goal line as a share of HALF the pitch length
--- (penalties average 0.227 ≈ 11.9 m), field_y = share of pitch width (0.5 = centre).
+-- Coordinates are Opta's (ESPN's feed provider): field_x = distance from the attacked goal line
+-- as a share of HALF the pitch, i.e. Opta x = 100 - 50 * field_x (every penalty is at Opta
+-- x = 88.5); field_y = Opta y / 100. The Opta grid is not proportional to metres, so x_m / y_m
+-- go through pitch landmarks (macros/pitch_frame.sql), not a straight rescale.
 -- (0, 0) means "no location recorded" (3.6% of shots) and becomes null.
 -- x_m / y_m put every shot source in one frame: 105 x 68 m pitch, attacked goal at x_m = 105.
 -- Own goals are not shots and are excluded.
@@ -78,7 +79,7 @@ select
     end as outcome,
     s.play_type like 'Goal%' or s.play_type = 'Penalty - Scored' as is_goal,
     case
-        when s.t like '%header%' then 'head'
+        when s.t like '%header%' or s.play_type = 'Goal - Header' then 'head'
         when s.t like '%right footed%' then 'right_foot'
         when s.t like '%left footed%' then 'left_foot'
         else 'other'
@@ -103,8 +104,8 @@ select
     not (s.field_x = 0 and s.field_y = 0) as has_location,
     case when not (s.field_x = 0 and s.field_y = 0) then s.field_x end as field_x,
     case when not (s.field_x = 0 and s.field_y = 0) then s.field_y end as field_y,
-    case when not (s.field_x = 0 and s.field_y = 0) then 105 - s.field_x * 52.5 end as x_m,
-    case when not (s.field_x = 0 and s.field_y = 0) then s.field_y * 68 end as y_m,
+    case when not (s.field_x = 0 and s.field_y = 0) then {{ pitch_x_m('100 - 50 * s.field_x', 'opta') }} end as x_m,
+    case when not (s.field_x = 0 and s.field_y = 0) then {{ pitch_y_m('100 * s.field_y', 'opta') }} end as y_m,
     s.goal_mouth_x,
     s.goal_mouth_y,
     s.commentary_text

@@ -7,8 +7,10 @@ ingest_bronze  each source lands raw records under data/bronze/ (one task per so
                skips partitions that are already complete)
 dbt            the whole dbt project rendered by Cosmos: one `dbt build` task per model/seed
                (model + its tests), grouped by folder, multi-parent tests as their own tasks
-ml             tournament simulator (walk-forward evaluation + Monte Carlo); xG model on day 6
-dbt_ml_outputs dbt models over the ML outputs (bronze source "ml_simulator" -> gold ml_sim__*)
+ml             tournament simulator (walk-forward evaluation + Monte Carlo) and xG model
+               (trained on StatsBomb, tested on Wyscout, scores UCL 2024/25 shots)
+dbt_ml_outputs dbt models over the ML outputs (bronze sources "ml_simulator" / "ml_xg"
+               -> gold ml_sim__* / ml_xg__*)
 publish        placeholder for the read-only serving snapshot Superset reads (DuckDB only)
 """
 
@@ -139,8 +141,8 @@ def build_medallion_dag(dag_id: str, target: str, description: str):
 
         @task_group(group_id="ml")
         def ml():
-            # The simulator reads gold from this DAG's target and writes its outputs to
-            # bronze (source "ml_simulator"). Pool: on DuckDB it must not overlap dbt writes.
+            # Both models read gold from this DAG's target and write their outputs to bronze
+            # (sources "ml_simulator" / "ml_xg"). Pool: on DuckDB they must not overlap dbt writes.
             @task(pool=pool, retries=1, execution_timeout=timedelta(minutes=30))
             def tournament_simulator():
                 os.environ["UCL_TARGET"] = target
@@ -148,8 +150,15 @@ def build_medallion_dag(dag_id: str, target: str, description: str):
 
                 return simulator.run()
 
+            @task(pool=pool, retries=1, execution_timeout=timedelta(minutes=30))
+            def xg_model():
+                os.environ["UCL_TARGET"] = target
+                from ucl.ml import xg_model
+
+                return xg_model.run()
+
             tournament_simulator()
-            EmptyOperator(task_id="xg_model")
+            xg_model()
 
         tail = upstream >> dbt_deps >> dbt >> ml()
 

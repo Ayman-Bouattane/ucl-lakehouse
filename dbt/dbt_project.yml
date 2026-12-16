@@ -26,7 +26,7 @@ models:
       # DuckDB: views straight over the local files. Databricks: Delta tables loaded from
       # the Unity Catalog volume, i.e. a real bronze layer in the lakehouse.
       +materialized: "{{ 'table' if target.type == 'databricks' else 'view' }}"
-      ml_outputs:
+      ml:  # bronze views over the ML outputs (own folder name: Cosmos groups tasks by leaf folder)
         +tags: [ml_output]
     silver:
       +schema: silver
