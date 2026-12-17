@@ -9,7 +9,8 @@ models:
       - name: team_code
         data_tests: [unique, not_null]
       - name: uefa_coefficient_2024
-        data_tests: [not_null]
+        data_tests:
+          - not_null: {config: {tags: [needs_data]}}  # seed-driven rows, so CI's empty bronze leaves it null
 
   - name: dim_stage
     description: Competition stages in play order.

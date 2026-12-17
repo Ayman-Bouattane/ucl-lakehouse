@@ -1,4 +1,4 @@
-{{ config(tags=['ml_output']) }}
+{{ config(tags=['ml_output', 'needs_data']) }}
 -- In every snapshot exactly 16 teams reach the R16, 8 the QF, 4 the SF, 2 the final and 1 wins.
 select snapshot
 from {{ ref('ml_sim__round_probabilities') }}

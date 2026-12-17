@@ -1,3 +1,4 @@
+{{ config(tags=['needs_data']) }}
 -- Commentary-parsed shots must cover at least 95% of ESPN's box-score shot totals
 -- (measured 2026-12-16: 4,758 of 4,964 = 95.9%; one match has no commentary at all).
 with commentary as (

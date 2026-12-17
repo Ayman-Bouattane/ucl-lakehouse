@@ -1,4 +1,5 @@
 .DEFAULT_GOAL := help
+.PHONY: help build up down ps logs test ci trigger trigger-databricks snapshot dashboards dbt-debug dbt-build dbt-prod-debug sync-bronze parity source-checks
 RUN := docker compose run --rm --entrypoint bash airflow-cli -c
 AIRFLOW := docker compose exec airflow-scheduler airflow
 TARGET ?= dev  # dbt target: dev (DuckDB) or prod (Databricks), e.g. make dbt-build TARGET=prod
@@ -24,11 +25,22 @@ logs: ## Follow logs of all services
 test: ## Run the Python tests inside the Airflow image
 	$(RUN) 'cd /opt/airflow && python -m pytest -q tests'
 
+ci: ## Run the GitHub Actions checks locally (tests, DAG import, dbt build on empty bronze)
+	ci/checks.sh ucl-lakehouse/airflow:3.4.1
+
 trigger: ## Trigger the DuckDB pipeline (ucl_medallion)
 	$(AIRFLOW) dags trigger ucl_medallion
 
 trigger-databricks: ## Trigger the Databricks pipeline (ucl_medallion_databricks)
 	$(AIRFLOW) dags trigger ucl_medallion_databricks
+
+snapshot: ## Publish the read-only serving snapshot Superset reads (the DAG's last task does this too)
+	$(RUN) 'python -m ucl.serving.snapshot'
+
+dashboards: ## Build the Superset dashboards from superset/dashboards.py and import them (overwrites)
+	docker compose exec superset bash -c 'python /app/ucl_superset/dashboards.py /tmp/ucl_dashboards.zip && \
+		rm -rf /tmp/ucl_bundle && python -c "import zipfile; zipfile.ZipFile(\"/tmp/ucl_dashboards.zip\").extractall(\"/tmp/ucl_bundle\")" && \
+		superset import-directory --overwrite /tmp/ucl_bundle/ucl_dashboards'
 
 dbt-debug: ## Check the dbt connection (TARGET=dev|prod)
 	$(RUN) 'cd $$DBT_PROJECT_DIR && $$DBT_EXECUTABLE debug --target $(strip $(TARGET))'

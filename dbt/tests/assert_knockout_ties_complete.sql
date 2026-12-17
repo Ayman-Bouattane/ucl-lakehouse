@@ -1,3 +1,4 @@
+{{ config(tags=['needs_data']) }}
 -- 2024/25 knockout bracket: 8 play-off ties, 8 R16, 4 QF, 2 SF, 1 final; every two-legged tie
 -- has exactly 2 legs, the winner is one of the two teams, and PSG won the final.
 with t as (select * from {{ ref('fct_knockout_tie') }})

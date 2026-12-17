@@ -1,3 +1,4 @@
+{{ config(tags=['needs_data']) }}
 -- Known truths of the 2024/25 league phase: 144 matches, 618 season goals in the
 -- team-match fact, and Liverpool top of the table on 21 points (7 wins, 1 defeat).
 with league as (

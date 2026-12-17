@@ -1,3 +1,4 @@
+{{ config(tags=['needs_data']) }}
 -- All three shot sources are converted to one 105 x 68 m frame (attacked goal at x = 105).
 -- Penalties are the anchor: the spot is at x = 94 m, y = 34 m. Each source's average
 -- penalty location must sit within 1 m of it, otherwise a coordinate conversion is wrong.

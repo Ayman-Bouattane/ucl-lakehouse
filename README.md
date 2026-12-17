@@ -1,10 +1,12 @@
 # UCL 2024/25 Lakehouse
 
+[![CI](https://github.com/Ayman-Bouattane/ucl-lakehouse/actions/workflows/ci.yml/badge.svg)](https://github.com/Ayman-Bouattane/ucl-lakehouse/actions/workflows/ci.yml)
+
 An end-to-end data platform for the 2024/25 UEFA Champions League, the first season of the 36-team league phase, won by Paris Saint-Germain (5-0 against Inter in Munich).
 
 Raw data from several sources lands in a **bronze** layer, is cleaned and matched across sources in **silver**, and is modelled into a **gold** star schema. Two models run on top: a **tournament simulator** and an **expected-goals (xG) model** trained on StatsBomb open data, tested on Wyscout, and applied to every 2024/25 UCL shot parsed from ESPN's match commentary. **Apache Superset** dashboards read the results.
 
-> 🚧 Work in progress. See [JOURNAL.md](JOURNAL.md) for the day-by-day log and decisions.
+Built in one week in December 2026. [JOURNAL.md](JOURNAL.md) has the day-by-day log, every design decision and the bugs found along the way.
 
 ## Architecture
 
@@ -25,7 +27,7 @@ flowchart LR
     end
     Sources --> B -->|dbt| S -->|dbt| G
     G --> ML --> G
-    G --> SS[Apache Superset]
+    G -->|publish| SNAP[(ucl_serving.duckdb<br/>read-only snapshot)] --> SS[Apache Superset]
 ```
 
 | Layer | Dev (local, CI) | Prod |
@@ -44,6 +46,8 @@ Requirements: Docker with Compose, about 8 GB of free RAM.
 cp .env.example .env   # then fill in the values (see comments in the file)
 make build
 make up
+make trigger           # run the DuckDB pipeline once: ingest, dbt, ML, serving snapshot (~10 min)
+make dashboards        # import the Superset dashboards (defined in superset/dashboards.py)
 ```
 
 | Service | URL | Login |
@@ -52,7 +56,7 @@ make up
 | Superset | http://localhost:8088 | `SUPERSET_ADMIN_USER` / `SUPERSET_ADMIN_PASSWORD` from `.env` |
 | MLflow | http://localhost:5000 | none |
 
-Run `make help` for the other commands (`dbt-build TARGET=dev|prod`, `trigger`, `trigger-databricks`, `sync-bronze`, `parity`, `test`, ...).
+Run `make help` for the other commands (`dbt-build TARGET=dev|prod`, `trigger-databricks`, `sync-bronze`, `parity`, `test`, `ci`, ...).
 
 ## Bronze layer
 
@@ -117,6 +121,26 @@ Known truths are tested in gold (144 league-phase matches, 618 goals, Liverpool 
 - **Results:** log loss 0.283 on StatsBomb (base rate 0.331; StatsBomb's own xG, which also sees the defenders, 0.264). Ranking transfers to Wyscout and UCL 2024/25 (AUC 0.785–0.787), and UCL 2024/25 sums to 575 xG for 587 goals.
 - **Outputs:** shot, team-match and player-season xG, calibration curves and an xG map, as `ml_xg__*` gold tables; logged to MLflow.
 
+## Dashboards
+
+Three Apache Superset dashboards, defined as code in [`superset/dashboards.py`](superset/dashboards.py): 13 SQL datasets, 24 charts and the layouts, written out as a Superset import bundle with fixed UUIDs, so `make dashboards` rebuilds them identically on any machine.
+
+| Dashboard | What it shows |
+|---|---|
+| **Season overview** | matches, goals, attendance; league-phase table with UEFA tie-breakers; goals per match by stage; top scorers; every knockout tie |
+| **Tournament simulator** | title chances through the season; stage-by-stage odds and attack / defence ratings at any snapshot; pre-match probabilities vs results; walk-forward evaluation |
+| **Expected goals** | model xG surface; shot map per team; xG for / against per team; players' goals minus xG; match xG; calibration and model scores on all three datasets |
+
+<table>
+<tr>
+<td width="33%"><a href="docs/img/dashboard-season.jpg"><img src="docs/img/dashboard-season.jpg" alt="Season overview dashboard"></a><br><sub><b>Season overview</b></sub></td>
+<td width="33%"><a href="docs/img/dashboard-simulator.jpg"><img src="docs/img/dashboard-simulator.jpg" alt="Tournament simulator dashboard"></a><br><sub><b>Tournament simulator</b> (snapshot: after the league phase)</sub></td>
+<td width="33%"><a href="docs/img/dashboard-xg.jpg"><img src="docs/img/dashboard-xg.jpg" alt="Expected goals dashboard"></a><br><sub><b>Expected goals</b> (team filter: Paris Saint-Germain)</sub></td>
+</tr>
+</table>
+
+Superset never opens the dbt working file: DuckDB allows one writer per file, so the DAG's last task (`publish_serving_snapshot`) copies the reporting tables of gold into `data/warehouse/ucl_serving.duckdb` and swaps it in atomically. Superset reads it through a read-only mount. The xG training and test sets are left out of the snapshot.
+
 ## Two targets, identical results
 
 | | Dev | Prod |
@@ -128,13 +152,21 @@ Known truths are tested in gold (144 league-phase matches, 618 goals, Liverpool 
 
 `make parity` runs the same aggregates on both engines and compares them. Current result: 46/46 identical, including row counts, goals, attendance, shot distances and both models' outputs (same data, same seed, same numbers).
 
+## Tests and CI
+
+- **pytest** (30 tests): ingestion parsers, both models on synthetic data, the Databricks result typing, the serving snapshot, and both DAGs (import cleanly, keep their shape, no task-group cycles).
+- **dbt**: 177 data tests, run inside every Airflow pipeline run, model by model.
+- **GitHub Actions** ([`ci.yml`](.github/workflows/ci.yml)): builds the Airflow image, runs pytest, and runs `dbt build` on DuckDB over an empty bronze layer, so every model and schema test compiles and executes without any provider data in the repo. The 15 tests that assert facts about the season (tag `needs_data`) run in the pipeline only. `make ci` runs the same checks locally.
+
 ## Repository layout
 
 ```
 airflow/dags/     Airflow DAGs (ucl_medallion, ucl_medallion_databricks)
 dbt/              dbt project: models/{bronze,silver,gold}, two targets in profiles.yml
-src/ucl/          Python package: ingestion (one module per source), checks, ML, shared helpers
+src/ucl/          Python package: ingestion (one module per source), ML, serving snapshot, checks
+superset/         Superset dashboards as code
 tests/            pytest suite and small licensed fixtures
+ci/, .github/     CI checks (also runnable locally with `make ci`)
 docker/           Images for Airflow and Superset, Postgres init script
 docs/research/    Data source survey and research notes
 data/             Local data (gitignored): bronze files, DuckDB warehouse, caches
@@ -145,6 +177,9 @@ data/             Local data (gitignored): bronze files, DuckDB warehouse, cache
 Only code, dbt models, cross-source ID tables, the public-domain openfootball seed, and aggregated outputs are committed. Raw provider responses stay local. See [docs/research/data-source-survey.md](docs/research/data-source-survey.md) for why each source was chosen or dropped.
 
 - Fixtures from [openfootball](https://github.com/openfootball/champions-league), public domain.
-- Shot data for xG training from [StatsBomb Open Data](https://github.com/statsbomb/open-data), used under the StatsBomb Public Data User Agreement (research, non-commercial, no redistribution). The StatsBomb logo will be added to all published analysis.
+- Shot data for xG training from [StatsBomb Open Data](https://github.com/statsbomb/open-data), used under the StatsBomb Public Data User Agreement (research, non-commercial, no redistribution). The xG dashboard carries the StatsBomb logo.
+
+  <a href="https://github.com/statsbomb/open-data"><img src="https://raw.githubusercontent.com/statsbomb/open-data/master/img/SB%20-%20Icon%20Lockup%20-%20Colour%20positive.png" alt="StatsBomb" height="40"></a>
+- UCL 2024/25 matches, line-ups, box scores and match commentary from ESPN's public site API. Only derived tables are used in the dashboards; raw responses are not redistributed.
 - 2024 UEFA club coefficients from Wikipedia's [2024–25 UEFA Champions League league phase](https://en.wikipedia.org/wiki/2024%E2%80%9325_UEFA_Champions_League_league_phase) article, CC BY-SA 4.0.
 - Wyscout public dataset: Pappalardo et al. (2019), *A public data set of spatio-temporal match events in soccer competitions*, Scientific Data, CC BY 4.0.

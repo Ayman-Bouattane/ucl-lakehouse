@@ -25,14 +25,18 @@ models:
         data_tests: [unique, not_null]
       - name: espn_team_id
         description: Every crosswalk row must resolve to an ESPN team.
+        # needs_data: the crosswalk is a seed, so it has rows even when bronze is empty (CI)
         data_tests:
           - relationships:
               arguments: {to: ref('slv_espn__teams'), field: espn_team_id}
+              config: {tags: [needs_data]}
       - name: uefa_coefficient_2024
         description: Every club must have found its coefficient row.
-        data_tests: [not_null]
+        data_tests:
+          - not_null: {config: {tags: [needs_data]}}
       - name: pot
-        data_tests: [not_null]
+        data_tests:
+          - not_null: {config: {tags: [needs_data]}}
 
   - name: slv_matches
     description: Conformed matches (ESPN) with team keys, reconciled against openfootball.

@@ -162,7 +162,9 @@ services:
     ports:
       - "8088:8088"
     volumes:
+      # Superset only ever sees data read-only; it queries data/warehouse/ucl_serving.duckdb
       - ./data:/app/data:ro
+      - ./superset:/app/ucl_superset:ro   # dashboards as code (make dashboards)
     healthcheck:
       test: ["CMD", "curl", "--fail", "http://localhost:8088/health"]
       interval: 30s

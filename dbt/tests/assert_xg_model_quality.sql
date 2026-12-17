@@ -1,4 +1,4 @@
-{{ config(tags=['ml_output']) }}
+{{ config(tags=['ml_output', 'needs_data']) }}
 -- Guards on the selected xG model, on every evaluation set:
 --   1. it beats the base rate (penalty / non-penalty conversion) on log loss;
 --   2. its total xG is within 15% of the goals actually scored. A coordinate-conversion bug

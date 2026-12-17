@@ -9,9 +9,9 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 
 | | |
 |---|---|
-| **Phase** | Day 6 done: xG model trained, tested on another provider, applied to every UCL 2024/25 shot, served as gold tables on both targets |
-| **Last updated** | 2026-12-16 |
-| **Next step** | Day 7: Superset dashboards on gold, GitHub Actions CI, README screenshots, repo housekeeping |
+| **Phase** | Day 7 done: Superset dashboards (as code) on a read-only serving snapshot, GitHub Actions CI, README with screenshots. The one-week build is complete |
+| **Last updated** | 2026-12-17 |
+| **Next step** | Your call on the outward-facing steps: make the repo public, archive `ucl-player-analytics`, update the profile README link. Then the roadmap |
 | **Waiting on you** | Register at statsbomb.com/resource-centre (their licence asks for it) |
 
 ---
@@ -55,6 +55,10 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 | 2026-12-16 | xG features | Model features = **distance, angle, header, penalty** only, the fields all three sources record reliably. Situation and assisted kept as a StatsBomb-only ablation | ESPN writes situation tags mostly on goals (73% of its tagged direct free kicks are goals vs 7% in StatsBomb), so they'd leak the outcome |
 | 2026-12-16 | xG model | Candidates base rate / logistic / **gradient boosting** (`HistGradientBoosting`, monotone in distance and angle, isotonic calibration); selected by 5-fold CV **grouped by match** on StatsBomb. The fitted model is tested on Wyscout and scored on UCL 2024/25. MLflow experiment `ucl-xg-model`; outputs to bronze source `ml_xg` → `ml_xg__*` gold tables | Grouped CV keeps shots from one match on one side; two out-of-provider test sets show whether it transfers |
 | 2026-12-16 | StatsBomb ingestion | Stream the ~12 GB of event files one match at a time, keep only shot events in bronze, never store or commit the full events | Licence §1.2.1 forbids redistributing the data; shots are all the xG model needs |
+| 2026-12-17 | Dashboards as code | Superset dashboards defined in `superset/dashboards.py` (SQL datasets, charts, layouts, native filters) and written as a Superset import bundle with name-derived UUIDs; `make dashboards` imports it | Dashboards live in git, review like code, and rebuild identically; re-importing overwrites instead of duplicating |
+| 2026-12-17 | Serving snapshot | `publish_serving_snapshot` copies gold's reporting tables (not the xG training/test sets) to `ucl_serving.duckdb` via a temp file + atomic rename; DuckDB's HUGEINT sums cast to BIGINT | Implements the serving decision above; served column types match Databricks; third-party training shots stay out of the BI layer |
+| 2026-12-17 | CI | GitHub Actions builds the Airflow image and runs pytest (incl. DAG import) and `dbt build` on DuckDB over an **empty bronze layer**; tests asserting season facts are tagged `needs_data` and run only in the pipeline | No provider data may be committed, yet every model and schema test still compiles and executes on each push |
+| 2026-12-17 | Cosmos workaround | A `node_converters` entry for tests puts detached (multi-model) tests in a `multi_model_tests` group | Cosmos 1.16 puts them in the last-rendered folder's group (astronomer-cosmos#1469), which made a silver ↔ gold task-group cycle that Airflow 3.5 will refuse to parse |
 
 ### Data sources
 
@@ -83,7 +87,7 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 - [x] **Day 4:** gold star schema (fct_match, fct_shot, fct_player_match, dims) + Databricks prod target
 - [x] **Day 5:** tournament simulator (Dixon-Coles with a UEFA-coefficient prior + Monte Carlo of league phase and knockouts), scored as a match predictor (log loss / RPS vs a coefficient-only baseline)
 - [x] **Day 6:** xG model (logistic baseline → calibrated gradient boosting, trained on StatsBomb, tested on Wyscout, tracked in MLflow), then applied to the 4,571 UCL 2024/25 shots with a location from ESPN commentary
-- [ ] **Day 7:** Superset dashboards, GitHub Actions CI (`dbt build` on DuckDB), README with architecture diagram and screenshots, archive the old repo
+- [x] **Day 7:** Superset dashboards, GitHub Actions CI (`dbt build` on DuckDB), README with architecture diagram and screenshots. Archiving the old repo and going public wait for your go-ahead
 
 **Roadmap (after the week):** gradient-boosted match outcome model with SHAP; player similarity and roles (UMAP + GMM/HDBSCAN); full event data if a legitimate source appears.
 
@@ -264,6 +268,23 @@ Re-runnable script: `src/ucl/checks/source_checks.py` (`docker compose run --rm 
 - **Bug found by the parity check (and fixed):** `read_sql` on Databricks guessed column types from the values, so StatsBomb's `match_id` (a STRING of digits) came back as integers there and as text from DuckDB. `GroupKFold` orders the groups, so the two targets built **different cross-validation folds**. → Columns are now converted by the SQL type the API reports (numbers, booleans; strings stay strings). New unit test with a fake Databricks client.
 - **Final verification** (run `day6_final`): DuckDB **90/90 in 10 min 8 s**, Databricks **91/91 in 9 min 9 s**, parity **46/46 identical** across 18 tables, including both models' outputs.
 
+### 2026-12-17 · Day 7: dashboards, CI, README
+
+- **Serving snapshot** (`ucl/serving/snapshot.py`, replaces the placeholder task): copies the 18 reporting tables of gold into `data/warehouse/ucl_serving.duckdb` through a temp file and an atomic rename, with a `serving_meta.snapshot_info` row (publish time, row counts). The xG training and test sets stay out. Superset reads it through a read-only mount; the task takes about 1 s. 3 unit tests.
+- **Dashboards as code** (`superset/dashboards.py`, `make dashboards`): 13 SQL datasets over the snapshot, 24 charts, 3 dashboards, written as a Superset import bundle with name-derived UUIDs.
+  - **Season overview:** totals, league-phase table with UEFA tie-breakers, goals per match by stage, top scorers, knockout ties.
+  - **Tournament simulator:** title chances through the season, stage odds and attack / defence ratings at a chosen snapshot (native filter), pre-match probabilities vs results, walk-forward evaluation.
+  - **Expected goals:** totals, model xG surface (heatmap), shot map and match table by team (native filter, default PSG), xG for / against per team, players' goals minus xG, calibration, model scores. Carries the StatsBomb logo and the Wyscout citation.
+  - Every chart's query was first run against the snapshot (189 matches, 618 goals, Liverpool 21 pts, 574.5 xG for 587 goals), then each dashboard was checked in the browser. Fixes from that pass: readable column labels, shorter axis labels, distinct team colours, equal-size calibration points, a "5+ goals" filter instead of a row limit.
+  - **Bug in the import step:** `superset import-dashboards` updated the dashboards but silently kept the old charts and datasets. Switched to `superset import-directory --overwrite`.
+  - Screenshots in `docs/img/` come from Superset's own "Download as image".
+- **CI** (`.github/workflows/ci.yml` → `ci/checks.sh`, also `make ci`): builds the Airflow image, then inside it, with only the code copied in (no `.env`, no data): `dbt deps`, a throwaway SQLite Airflow DB, pytest (30 tests), and `dbt build` on DuckDB over an **empty bronze layer** (`ucl.checks.empty_bronze` writes one empty file per bronze dataset the models read). 222 nodes pass. The 15 tests that assert facts about the season are tagged `needs_data` and run only in the pipeline. Locally: 1 min 52 s.
+- **New DAG tests** (`tests/test_dags.py`): both DAGs import, keep their shape, and have no task-group cycles.
+- **Bug found by those tests: silver ↔ gold task-group cycle.** Cosmos 1.16 puts every detached (multi-model) test in the folder group of whichever node it rendered last ([astronomer-cosmos#1469](https://github.com/astronomer/astronomer-cosmos/issues/1469), still open), so gold's relationship tests sat inside `dbt.models.silver`. Airflow 3.4 only warns; 3.5 refuses to parse. → A `node_converters` entry for tests rebuilds them, with Cosmos's own helpers, in a `multi_model_tests` group (24 tests). Same task counts (90 / 91). Also removed two deprecated Cosmos arguments.
+- **Cold-start parse time:** from a cold start the DAG file runs `dbt ls` six times while parsing, more than Airflow's default 30 s import timeout in a fresh container; CI raises it. The running stack is unaffected (Cosmos caches the result).
+- **README:** CI badge, architecture diagram with the serving snapshot, quickstart through to the dashboards, Dashboards and Tests sections with screenshots, StatsBomb logo, ESPN attribution.
+- **Final verification** (run `day7_final`): DuckDB **90/90 in 19 min 35 s**. Longer than day 6 only because the UTC date changed, so every source was re-ingested into a new `ingest_date` partition (StatsBomb 7 min 17 s, ESPN 4 min 20 s); dbt and ML times unchanged. Databricks **91/91 in 10 min 29 s**. Parity **46/46 identical**, on data re-ingested from every source today.
+
 ---
 
 ## Open questions and risks
@@ -272,4 +293,5 @@ Re-runnable script: `src/ucl/checks/source_checks.py` (`docker compose run --rm 
 - **Coefficient prior is a 5-year measure:** it underrates newly strong clubs (e.g. Brest) and overrates fading ones. The simulator shrinks toward it rather than fixing it, and the evaluation will show how much it matters.
 - **ESPN commentary is unofficial and text-based:** a template change would break the parsing. The accepted-values tests on body part / situation / outcome and the coverage test would catch it. Its situation tags are outcome-dependent (day 6), so they're displayed but never used as model features.
 - **xG level on Wyscout is 8–9% low:** ranking transfers, the level doesn't fully. Likely provider-specific shot locations; not investigated further this week.
+- **Cosmos workaround:** the `multi_model_tests` converter relies on Cosmos internals (`create_test_task_metadata`, `create_airflow_task`). Drop it once astronomer-cosmos#1469 is fixed; `test_no_task_group_cycles` will catch a regression either way.
 - **Databricks Free Edition limits:** serverless-only compute with usage quotas; check that dbt runs fit before relying on it daily.

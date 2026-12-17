@@ -1,4 +1,4 @@
-{{ config(tags=['ml_output']) }}
+{{ config(tags=['ml_output', 'needs_data']) }}
 -- The selected model must beat the base-rate baseline on the held-out knockout matches.
 -- If a retrain ever loses to "always predict the historical home/draw/away rates", fail.
 with ko as (
