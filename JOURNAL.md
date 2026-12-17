@@ -12,7 +12,7 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 | **Phase** | ✅ **Project done** (2026-12-17). The one-week build is complete, the repo is public, `ucl-player-analytics` is archived, and the class report is written (kept local in `report/`, gitignored) |
 | **Last updated** | 2026-12-17 |
 | **Next step** | Roadmap (optional): simulator strengths fitted on xG, gradient-boosted match model with SHAP, player similarity |
-| **Waiting on you** | Register at statsbomb.com/resource-centre (their licence asks for it); update the profile README link to this repo |
+| **Waiting on you** | Register at statsbomb.com/resource-centre (their licence asks for it) |
 
 ---
 
@@ -303,7 +303,14 @@ Re-runnable script: `src/ucl/checks/source_checks.py` (`docker compose run --rm 
     - Airflow and Databricks: captured in a visible Chrome window after you signed in.
     - A screenshot that is missing shows as a placeholder box, so the report always compiles.
 - **Before going public:** scanned the whole git history for `.env` files, tokens, keys and raw data. Nothing was found; the largest files are the three dashboard images.
-- **Repo made public; `ucl-player-analytics` archived** (both on your go-ahead).
+- **Repo made public; `ucl-player-analytics` archived** (both on your go-ahead). The profile README now links this repo instead of the archived one.
+- **Report redesign:**
+  - White cover with the UEMF and EIDIA logos.
+  - Fonts: Pagella body, sans-serif headings.
+  - Shaded table headers and callout boxes for the findings.
+  - LuaLaTeX can't load system fonts here (`luaotfload` isn't installed), so the build stays on pdfLaTeX.
+- **Screenshot capture bug:** the first two Airflow/Databricks capture attempts missed your sign-in. The script used `time.sleep` between checks, which stops Playwright from processing browser events, so it kept reading the tabs' original URLs. It now waits with Playwright's own `wait_for_timeout`.
+  - Dropped two Databricks shots: sample rows (they need a running SQL warehouse) and lineage (covered by a tooltip).
 
 ---
 
