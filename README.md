@@ -6,7 +6,7 @@ An end-to-end data platform for the 2024/25 UEFA Champions League, the first sea
 
 Raw data from several sources lands in a **bronze** layer, is cleaned and matched across sources in **silver**, and is modelled into a **gold** star schema. Two models run on top: a **tournament simulator** and an **expected-goals (xG) model** trained on StatsBomb open data, tested on Wyscout, and applied to every 2024/25 UCL shot parsed from ESPN's match commentary. **Apache Superset** dashboards read the results.
 
-Built in one week in December 2026. [JOURNAL.md](JOURNAL.md) has the day-by-day log, every design decision and the bugs found along the way.
+[JOURNAL.md](JOURNAL.md) records every design decision and the bugs found along the way.
 
 ## Key findings
 
