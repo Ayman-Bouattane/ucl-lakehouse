@@ -47,7 +47,7 @@ A survey of 17 candidate sources is in [`docs/research/data-source-survey.md`](d
 |---|---|---|---|
 | ESPN site API | Main match data: results, line-ups, player/team match stats, commentary (shots with location) | No | No, raw JSON is cached locally |
 | openfootball | Public-domain fixtures and results: dbt seed and a reference to check ESPN against | No | **Yes** (CC0) |
-| StatsBomb Open Data | xG training data (101,227 shots over 3,961 matches; 66,578 men's shots used) | No (their licence asks users to register) | No, loaded at run time; attribution + logo in README and dashboards |
+| StatsBomb Open Data | xG training data (101,227 shots over 3,961 matches; 66,578 men's shots used) | No | No, loaded at run time; attribution + logo in README and dashboards |
 | Wyscout public dataset (Pappalardo et al. 2019, CC BY 4.0) | Test of how well the xG model transfers to another provider | No | No |
 | UEFA club coefficients (Wikipedia, CC BY-SA) | Pre-season team-strength prior for the simulator | No | **Yes**, with attribution; revision `1390241909` pinned |
 
@@ -62,7 +62,7 @@ A survey of 17 candidate sources is in [`docs/research/data-source-survey.md`](d
 | ESPN site API | ✅ | **189 matches, 36 teams, 618 goals**, identical to UEFA's official totals: 144 league phase + 16 play-offs + 16 R16 + 8 QF + 4 SF + 1 final; 2 matches went to extra time and 2 to penalties. Date-range queries return HTTP 400, so ingestion walks the season one day at a time |
 | openfootball | ✅ | CC0, all 189 results with half-time scores. Team names differ from ESPN ("FC Internazionale Milano" vs "Internazionale"), so silver needs a crosswalk |
 | StatsBomb Open Data | ✅ | 80 competition-seasons, 3,961 matches. Shot fields: location (120×80), body part, technique, type, freeze frame, `statsbomb_xg`. Full events ≈ 12 GB |
-| StatsBomb licence | ✅ read | Free for research and analysis; analysis may be shared; **no redistributing the data**, **no commercial use**, **StatsBomb logo required** on published analysis, users **asked to register** |
+| StatsBomb licence | ✅ read | Free for research and analysis; analysis may be shared; **no redistributing the data**, **no commercial use**, **StatsBomb logo required** on published analysis; no account needed |
 | UEFA club coefficients | ✅ | All 36 league-phase clubs have a 2024 coefficient in Wikipedia's seeding table |
 | Wyscout (figshare) | ✅ | events.zip is 77 MB; figshare publishes an MD5 for every file; DOI `10.6084/m9.figshare.c.4415000.v5` |
 | ClubElo | ❌ | Redirects / connection errors; not scraped |
@@ -260,7 +260,6 @@ The headline findings are in the README under [Key findings](README.md#key-findi
 
 ## Open questions and risks
 
-- **StatsBomb registration:** the licence asks each user to register (name + email) at statsbomb.com/resource-centre.
 - **Coefficient prior is a 5-year measure:** it under-rates newly strong clubs (Brest, Aston Villa) and over-rates fading ones. The simulator shrinks toward it rather than fixing it.
 - **ESPN commentary is unofficial and text-based:** a template change would break the parsing; the accepted-values and coverage tests would catch it.
 - **xG level on Wyscout is 8–9% low:** ranking transfers, the level doesn't fully; most likely provider-specific shot locations.
