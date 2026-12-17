@@ -38,3 +38,6 @@ venv/
 .vscode/
 .idea/
 .DS_Store
+
+# Class report (LaTeX sources, screenshots, PDF): kept local
+report/

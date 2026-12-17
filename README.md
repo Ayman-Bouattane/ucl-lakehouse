@@ -8,6 +8,30 @@ Raw data from several sources lands in a **bronze** layer, is cleaned and matche
 
 Built in one week in December 2026. [JOURNAL.md](JOURNAL.md) has the day-by-day log, every design decision and the bugs found along the way.
 
+## Key findings
+
+### What the analytics show about the season
+
+- **PSG's results lagged behind their play.** They finished **15th** in the league phase but **7th on xG difference** (+7.9). In the round-of-16 first leg they lost 0-1 at home to Liverpool despite **1.68 xG to 0.23**. The simulator, fitted on goals, gave them **2.0%** to win the title at that point; they won the final 5-0 (**2.4 xG to 0.7**).
+- **Title odds through the season:** PSG went **8.2%** pre-season (4th favourite behind Man City, Bayern, Real Madrid) → **2.0%** after the league phase → **16.5%** before the quarter-finals → **53.8%** before the final. Arsenal were favourites before the semi-finals (40%).
+- **Draws nearly disappeared in the new format:** only **12.5%** of league-phase matches were draws, while the model expected 19.6%. One possible reason: eight different opponents and one 36-team table make every goal count. One season can't confirm it; it stays a hypothesis.
+- **Reputation predicts only part of the table:** the rank correlation between 2024 UEFA coefficient and league position is **0.52**. Aston Villa (pot 4) finished 8th; Man City (highest coefficient) 22nd; RB Leipzig 32nd.
+- **Home advantage is real:** home teams won **53.5%** of league-phase matches against 34.0% for away teams, and outscored them 1.85 to 1.41 goals per 90 minutes.
+- **Chance quality explains the standings:** league-phase xG difference correlates at **0.86** with goal difference and **0.75** with points.
+- **Finishing:** Raphinha scored **13 non-penalty goals from 5.0 xG** (+8.0), the biggest over-performance, ahead of Julián Álvarez (+5.0) and Lautaro Martínez (+4.1). Bayern had the season's best xG difference (+19.9) but scored **7.3 goals below** their xG.
+- **Where goals come from:** non-penalty shots inside 6 m went in **55%** of the time, from 11-16.5 m 12%, and from beyond 25 m 4%. UCL 2024/25 converted 12.8% of shots (10.9% in the training data), and the model explains most of that by shot location (xG ÷ goals 0.98).
+
+> **Caveat:** the xG model sees only shot location, header and penalty. Part of any "finishing" gap may be chance quality the model can't see (defender and goalkeeper positions).
+
+### What building it taught us
+
+- **A small model with the right prior wins.** With 8 league matches per club, Dixon-Coles shrunk towards UEFA coefficients beats every baseline on 45 held-out knockouts (log loss **1.042** vs 1.059-1.090).
+- **Free data can leak the answer.** ESPN tags a shot's situation mostly when it's a goal: 73% of its "direct free kick" shots are goals, against 7% in StatsBomb. Those tags were kept out of the model.
+- **Coordinate systems matter as much as models.** Rescaling Opta's grid as if it were in metres made the goal 6.5 m wide and cut UCL xG by 20%. Mapping each provider's pitch landmarks onto a real pitch fixed it: **574.5 xG for 587 goals**.
+- **Two engines keep you honest.** Running the same dbt project on DuckDB and Databricks and comparing 46 aggregates exposed two non-determinism bugs (an unordered read and type inference) that a single engine would have hidden.
+- **Test the orchestration, not just the data.** A DAG test caught a Cosmos task-group cycle that Airflow 3.5 would refuse to parse.
+- **CI doesn't need licensed data.** CI runs every model on an empty bronze layer, so nothing licensed is committed and all 222 dbt nodes still compile and execute on every push.
+
 ## Architecture
 
 ```mermaid

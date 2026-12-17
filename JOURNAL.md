@@ -9,10 +9,10 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 
 | | |
 |---|---|
-| **Phase** | Day 7 done: Superset dashboards (as code) on a read-only serving snapshot, GitHub Actions CI, README with screenshots. The one-week build is complete |
+| **Phase** | ✅ **Project done** (2026-12-17). The one-week build is complete, the repo is public, `ucl-player-analytics` is archived, and the class report is written (kept local in `report/`, gitignored) |
 | **Last updated** | 2026-12-17 |
-| **Next step** | Your call on the outward-facing steps: make the repo public, archive `ucl-player-analytics`, update the profile README link. Then the roadmap |
-| **Waiting on you** | Register at statsbomb.com/resource-centre (their licence asks for it) |
+| **Next step** | Roadmap (optional): simulator strengths fitted on xG, gradient-boosted match model with SHAP, player similarity |
+| **Waiting on you** | Register at statsbomb.com/resource-centre (their licence asks for it); update the profile README link to this repo |
 
 ---
 
@@ -33,7 +33,7 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 | 2026-12-16 | Bronze storage | Local files under `data/bronze/` in dev, a Unity Catalog volume in prod. No MinIO/S3 container | Keeps the local stack lean (5 long-running containers); the prod lake layer is Databricks itself |
 | 2026-12-16 | Serving | Superset reads a read-only snapshot (`ucl_serving.duckdb`) that the DAG's last task publishes, never the dbt working file | DuckDB allows one writer per file; dashboards must not block or lock dbt runs |
 | 2026-12-16 | dbt layout | dbt runs from its own virtualenv in the Airflow image; schemas are fixed to `ucl_bronze` / `ucl_silver` / `ucl_gold` on both targets | Keeps dbt and Airflow dependencies apart; same schema names in dev and prod |
-| 2026-12-16 | GitHub | Repo created **private** for now; made public at the end of the week | Avoids showing a half-built project; one command to flip |
+| 2026-12-16 | GitHub | Repo created **private** for now; made public at the end of the week (done 2026-12-17) | Avoids showing a half-built project; one command to flip |
 | 2026-12-16 | Team-strength prior | **ClubElo dropped** → 2024 UEFA club coefficients for all 36 clubs (from Wikipedia's league-phase seeding table, CC BY-SA) as the simulator's prior; Dixon-Coles fitted on UCL results with shrinkage toward that prior | ClubElo's API is unreachable and its site is now a JS app; coefficients are the official pot-seeding numbers and can be committed with attribution |
 | 2026-12-16 | Sofascore | **Dropped.** The xG model is trained on StatsBomb and tested on Wyscout; UCL 2024/25 shot-level xG moves to the roadmap | It blocks automated access, and the project ships no bypass code. The simulator doesn't depend on it |
 | 2026-12-16 | Bronze format | Gzipped JSONL per `source/dataset/ingest_date=`; each line is an envelope (`_source`, `_dataset`, `_source_url`, `_ingested_at`) around the untouched `payload`. Atomic writes + a `_SUCCESS.json` manifest; re-runs skip complete partitions (`force` param to override) | Silver can always be rebuilt from bronze; DuckDB `read_json` and Databricks `read_files` both read it; reading `payload` as JSON avoids giant inferred schemas |
@@ -87,7 +87,7 @@ It replaces the old [`ucl-player-analytics`](https://github.com/Ayman-Bouattane/
 - [x] **Day 4:** gold star schema (fct_match, fct_shot, fct_player_match, dims) + Databricks prod target
 - [x] **Day 5:** tournament simulator (Dixon-Coles with a UEFA-coefficient prior + Monte Carlo of league phase and knockouts), scored as a match predictor (log loss / RPS vs a coefficient-only baseline)
 - [x] **Day 6:** xG model (logistic baseline → calibrated gradient boosting, trained on StatsBomb, tested on Wyscout, tracked in MLflow), then applied to the 4,571 UCL 2024/25 shots with a location from ESPN commentary
-- [x] **Day 7:** Superset dashboards, GitHub Actions CI (`dbt build` on DuckDB), README with architecture diagram and screenshots. Archiving the old repo and going public wait for your go-ahead
+- [x] **Day 7:** Superset dashboards, GitHub Actions CI (`dbt build` on DuckDB), README with architecture diagram and screenshots
 
 **Roadmap (after the week):** gradient-boosted match outcome model with SHAP; player similarity and roles (UMAP + GMM/HDBSCAN); full event data if a legitimate source appears.
 
@@ -284,6 +284,26 @@ Re-runnable script: `src/ucl/checks/source_checks.py` (`docker compose run --rm 
 - **Cold-start parse time:** from a cold start the DAG file runs `dbt ls` six times while parsing, more than Airflow's default 30 s import timeout in a fresh container; CI raises it. The running stack is unaffected (Cosmos caches the result).
 - **README:** CI badge, architecture diagram with the serving snapshot, quickstart through to the dashboards, Dashboards and Tests sections with screenshots, StatsBomb logo, ESPN attribution.
 - **Final verification** (run `day7_final`): DuckDB **90/90 in 19 min 35 s**. Longer than day 6 only because the UTC date changed, so every source was re-ingested into a new `ingest_date` partition (StatsBomb 7 min 17 s, ESPN 4 min 20 s); dbt and ML times unchanged. Databricks **91/91 in 10 min 29 s**. Parity **46/46 identical**, on data re-ingested from every source today.
+
+### 2026-12-17 · Wrap-up: findings, class report, going public
+
+- **Findings** from the gold layer, now in the README under "Key findings":
+  - PSG finished 15th on points but 7th on xG difference in the league phase.
+  - Draws: 12.5% of league-phase matches against 19.6% predicted, so the model over-predicts draws in the new format.
+  - Coefficient rank vs league rank correlates at 0.52 (Spearman).
+  - League-phase xG difference correlates at 0.86 with goal difference.
+  - Bayern had the best xG difference (+19.9) but scored 7.3 goals below their xG.
+  - Raphinha scored 8.0 goals above his xG.
+- **Clearest next improvement:** fit the simulator's strengths on xG as well as goals. The goals-only fit under-rated PSG after the league phase.
+- **Class report** (`report/`, gitignored):
+  - LaTeX, 33 pages, built with `latexmk -pdf main.tex`.
+  - Sections: data sources and licensing, architecture (TikZ diagram), pipeline, both models (with pgfplots charts of title odds and calibration), dashboards, testing and CI, findings, limitations.
+  - Screenshots:
+    - MLflow: captured with headless Chrome. The experiments were tagged `mlflow.experimentKind=custom_model_development` so the UI opens in its model-training view.
+    - Airflow and Databricks: captured in a visible Chrome window after you signed in.
+    - A screenshot that is missing shows as a placeholder box, so the report always compiles.
+- **Before going public:** scanned the whole git history for `.env` files, tokens, keys and raw data. Nothing was found; the largest files are the three dashboard images.
+- **Repo made public; `ucl-player-analytics` archived** (both on your go-ahead).
 
 ---
 
